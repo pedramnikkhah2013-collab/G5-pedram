@@ -24,14 +24,21 @@ jobs:
       - name: Accept Android SDK licenses
         run: |
           SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          if [ -n "$SDK_DIR" ] && [ -d "$SDK_DIR" ] && [ ! -w "$SDK_DIR" ]; then
+            if command -v sudo >/dev/null 2>&1; then
+              sudo chown -R "$(id -u):$(id -g)" "$SDK_DIR"
+            fi
+          fi
           SDKMANAGER=""
           if [ -n "$SDK_DIR" ]; then
             SDKMANAGER=$(find "$SDK_DIR" -maxdepth 4 -name sdkmanager -type f 2>/dev/null | head -n 1 || true)
           fi
           if [ -n "$SDKMANAGER" ]; then
-            chmod +x "$SDKMANAGER"
+            if [ ! -x "$SDKMANAGER" ]; then
+              chmod +x "$SDKMANAGER" || true
+            fi
             set +e
-            yes | "$SDKMANAGER" --licenses > /dev/null 2>&1
+            yes | "$SDKMANAGER" --licenses > /dev/null
             set -e
             echo "Accepted Android SDK licenses via $SDKMANAGER"
           else
