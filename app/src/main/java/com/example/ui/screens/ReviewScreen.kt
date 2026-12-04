@@ -13,14 +13,17 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -57,6 +60,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.domain.CheekyReactionType
 import com.example.domain.CreatureSpecies
@@ -75,6 +79,7 @@ import com.example.ui.components.GeeAnimationCue
 import com.example.ui.components.GeeStageScene
 import com.example.ui.components.MemoryStarIcon
 import com.example.ui.components.TutorialBoundsRegistry
+import com.example.ui.components.pressScale
 import com.example.ui.components.tutorialTarget
 import com.example.ui.theme.DeepIndigo
 import com.example.ui.theme.EmeraldSage
@@ -214,7 +219,7 @@ fun ReviewScreen(
                         ) {
                             AnimatedContent(
                                 targetState = Pair(card.id, session.isAnswerRevealed),
-                                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                                transitionSpec = { fadeIn(tween(130)) togetherWith fadeOut(tween(90)) },
                                 label = "flashcard_reveal_transition"
                             ) { (_, revealed) ->
                                 FlashcardStudySurface(
@@ -230,12 +235,15 @@ fun ReviewScreen(
                         }
 
                         if (!session.isAnswerRevealed) {
+                            val revealInteraction = remember { MutableInteractionSource() }
                             Button(
                                 onClick = onRevealAnswer,
+                                interactionSource = revealInteraction,
                                 shape = RoundedCornerShape(16.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(56.dp)
+                                    .heightIn(min = 56.dp)
+                                    .pressScale(revealInteraction)
                                     .tutorialTarget(tutorialBoundsRegistry, TutorialHighlightTarget.REVEAL_ANSWER_BUTTON)
                                     .testTag("reveal_answer_button")
                             ) {
@@ -249,7 +257,7 @@ fun ReviewScreen(
                         } else {
                             AnimatedVisibility(
                                 visible = true,
-                                enter = fadeIn() + slideInVertically { it / 3 }
+                                enter = fadeIn(tween(150)) + slideInVertically(tween(150)) { it / 4 }
                             ) {
                                 val tutorialStep = if (tutorialState.isActive) tutorialState.currentStep else null
                                 ThreeButtonRatingRow(
@@ -621,25 +629,37 @@ private fun RatingChoiceButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     Button(
         onClick = onClick,
+        interactionSource = interactionSource,
         shape = RoundedCornerShape(14.dp),
+        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = containerColor,
             contentColor = Color.White
         ),
-        modifier = modifier.height(70.dp)
+        modifier = modifier
+            .heightIn(min = 72.dp)
+            .pressScale(interactionSource, pressedScale = 0.96f)
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.92f)
+                color = Color.White.copy(alpha = 0.94f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -665,6 +685,7 @@ private fun ReviewCompletedContent(
         modifier = Modifier
             .fillMaxSize()
             .widthIn(max = 560.dp)
+            .verticalScroll(rememberScrollState())
             .padding(24.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
@@ -784,12 +805,15 @@ private fun ReviewCompletedContent(
 
         Spacer(modifier = Modifier.height(24.dp))
 
+        val doneInteraction = remember { MutableInteractionSource() }
         Button(
             onClick = onDone,
+            interactionSource = doneInteraction,
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(52.dp)
+                .heightIn(min = 52.dp)
+                .pressScale(doneInteraction)
                 .testTag("review_done_button")
         ) {
             Text(

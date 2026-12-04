@@ -10,6 +10,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -48,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,6 +64,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.domain.CreatureProgress
@@ -77,6 +81,7 @@ import com.example.ui.components.MemoryStarIcon
 import com.example.ui.components.StreakFlameBadge
 import com.example.ui.components.SubtleStudyFogOverlay
 import com.example.ui.components.TutorialBoundsRegistry
+import com.example.ui.components.pressScale
 import com.example.ui.components.tutorialTarget
 import com.example.ui.theme.DeepIndigo
 import com.example.ui.theme.SaffronGold
@@ -225,14 +230,16 @@ private fun HomeHeader(
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = "جعبه جی ۵",
                 style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onBackground
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = if (hasHatched && speciesLabel != null) {
@@ -241,20 +248,28 @@ private fun HomeHeader(
                     "همراه و کمک‌دست یادگیری تو"
                 },
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
 
+        val reminderInteraction = remember { MutableInteractionSource() }
+        val helpInteraction = remember { MutableInteractionSource() }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Surface(
                 onClick = onOpenReminderSettings,
+                interactionSource = reminderInteraction,
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                modifier = Modifier.testTag("reminder_settings_button")
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .pressScale(reminderInteraction)
+                    .testTag("reminder_settings_button")
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -278,18 +293,21 @@ private fun HomeHeader(
                     Text(
                         text = if (reminderEnabled) reminderTimeText else "خاموش",
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1
                     )
                 }
             }
 
             Surface(
                 onClick = onOpenHelp,
+                interactionSource = helpInteraction,
                 shape = CircleShape,
                 color = SaffronGold.copy(alpha = 0.16f),
                 border = BorderStroke(1.2.dp, SaffronGold.copy(alpha = 0.6f)),
                 modifier = Modifier
                     .size(48.dp)
+                    .pressScale(helpInteraction)
                     .semantics { contentDescription = "راهنما و آموزش" }
                     .tutorialTarget(tutorialBoundsRegistry, TutorialHighlightTarget.HELP_BUTTON)
                     .testTag("help_button")
@@ -412,10 +430,13 @@ private fun CreatureCompanionCenterpieceCard(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     Surface(
                         shape = CircleShape,
                         color = stageAccent.copy(alpha = 0.14f)
@@ -425,6 +446,8 @@ private fun CreatureCompanionCenterpieceCard(
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             color = stageAccent,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                         )
                     }
@@ -432,6 +455,8 @@ private fun CreatureCompanionCenterpieceCard(
                         text = moodBadge,
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 4.dp)
                     )
                 }
@@ -534,6 +559,8 @@ private fun CreatureCompanionCenterpieceCard(
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("total_stars_text")
                         )
                     }
@@ -556,6 +583,8 @@ private fun CreatureCompanionCenterpieceCard(
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("total_coins_text")
                         )
                     }
@@ -589,7 +618,7 @@ private fun CreatureCompanionCenterpieceCard(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
@@ -599,7 +628,8 @@ private fun CreatureCompanionCenterpieceCard(
                             "رشد کامل شد! 🌟"
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
                     )
                     Text(
                         text = if (progress.nextStage != null) {
@@ -609,12 +639,14 @@ private fun CreatureCompanionCenterpieceCard(
                         },
                         style = MaterialTheme.typography.labelMedium,
                         color = stageAccent,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
                     )
                 }
             }
 
             val isShopLocked = progress.currentStage.stage <= 1
+            val collectionButtonInteraction = remember { MutableInteractionSource() }
             OutlinedButton(
                 onClick = {
                     if (activeTutorialStep == TutorialStep.HATCHING) {
@@ -623,10 +655,12 @@ private fun CreatureCompanionCenterpieceCard(
                         onOpenCollection()
                     }
                 },
+                interactionSource = collectionButtonInteraction,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
+                    .heightIn(min = 48.dp)
+                    .pressScale(collectionButtonInteraction)
                     .tutorialTarget(tutorialBoundsRegistry, TutorialHighlightTarget.LOCKED_SHOP_BUTTON)
                     .testTag("open_collection_shortcut")
             ) {
@@ -733,8 +767,10 @@ private fun DailyReviewHeroCard(
                         color = Color.White.copy(alpha = 0.85f)
                     )
 
+                    val startReviewInteraction = remember { MutableInteractionSource() }
                     Button(
                         onClick = onStartReview,
+                        interactionSource = startReviewInteraction,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = SaffronGold,
                             contentColor = Color(0xFF1A1204)
@@ -742,7 +778,8 @@ private fun DailyReviewHeroCard(
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(50.dp)
+                            .heightIn(min = 50.dp)
+                            .pressScale(startReviewInteraction)
                             .tutorialTarget(tutorialBoundsRegistry, TutorialHighlightTarget.START_REVIEW_BUTTON)
                             .testTag("start_review_button")
                     ) {
@@ -807,12 +844,15 @@ private fun DailyReviewHeroCard(
                     textAlign = TextAlign.Center
                 )
 
+                val createCardInteraction = remember { MutableInteractionSource() }
                 Button(
                     onClick = onCreateCard,
+                    interactionSource = createCardInteraction,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .heightIn(min = 48.dp)
+                        .pressScale(createCardInteraction)
                         .testTag("hero_create_card_button")
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null)

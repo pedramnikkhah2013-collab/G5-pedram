@@ -5,17 +5,24 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -23,6 +30,7 @@ import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +50,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.local.ReminderSettings
 import com.example.notifications.NotificationHelper
@@ -95,6 +105,7 @@ fun ReminderSettingsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 8.dp)
                 .navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -151,11 +162,19 @@ fun ReminderSettingsSheet(
             }
 
             if (permissionDeniedWarning) {
-                Text(
-                    text = "برای دریافت اعلان‌ها، لطفاً دسترسی ارسال اعلان (Notifications) را در تنظیمات گوشی اجازه دهید.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error
-                )
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "برای دریافت اعلان‌ها، لطفاً دسترسی ارسال اعلان (Notifications) را در تنظیمات گوشی اجازه دهید.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                    )
+                }
             }
 
             if (enabled) {
@@ -166,7 +185,6 @@ fun ReminderSettingsSheet(
                         color = MaterialTheme.colorScheme.onSurface
                     )
 
-                    // Quick Presets
                     val presets = listOf(
                         9 to 0 to "صبح ۹:۰۰",
                         13 to 0 to "ظهر ۱۳:۰۰",
@@ -185,65 +203,113 @@ fun ReminderSettingsSheet(
                                     hour = pHour
                                     minute = pMin
                                 },
-                                label = { Text(label) }
+                                label = { Text(label, maxLines = 1) }
                             )
                         }
                     }
 
-                    // Fine Hour/Minute Stepper
+                    // Fine Hour/Minute Stepper (spacious two-column layout safe on 360dp & large font sizes)
                     Surface(
                         shape = MaterialTheme.shapes.medium,
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(
-                                    onClick = { hour = (hour + 1) % 24 },
-                                    modifier = Modifier.testTag("hour_plus_button")
-                                ) {
-                                    Icon(Icons.Rounded.Add, contentDescription = "افزایش ساعت")
-                                }
-                                Text(
-                                    text = "${hour.toString().padStart(2, '0').toPersianDigits()} ساعت",
-                                    style = MaterialTheme.typography.titleMedium
-                                )
-                                IconButton(
-                                    onClick = { hour = (hour + 23) % 24 },
-                                    modifier = Modifier.testTag("hour_minus_button")
-                                ) {
-                                    Icon(Icons.Rounded.Remove, contentDescription = "کاهش ساعت")
-                                }
-                            }
-
                             Text(
                                 text = formatTimePersian(hour, minute),
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = MaterialTheme.colorScheme.primary
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.testTag("reminder_selected_time_text")
                             )
 
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(
-                                    onClick = { minute = (minute + 15) % 60 },
-                                    modifier = Modifier.testTag("minute_plus_button")
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    Icon(Icons.Rounded.Add, contentDescription = "افزایش دقیقه")
+                                    Text(
+                                        text = "ساعت",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center
+                                    ) {
+                                        IconButton(
+                                            onClick = { hour = (hour + 1) % 24 },
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .testTag("hour_plus_button")
+                                        ) {
+                                            Icon(Icons.Rounded.Add, contentDescription = "افزایش ساعت")
+                                        }
+                                        Text(
+                                            text = hour.toString().padStart(2, '0').toPersianDigits(),
+                                            style = MaterialTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1
+                                        )
+                                        IconButton(
+                                            onClick = { hour = (hour + 23) % 24 },
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .testTag("hour_minus_button")
+                                        ) {
+                                            Icon(Icons.Rounded.Remove, contentDescription = "کاهش ساعت")
+                                        }
+                                    }
                                 }
-                                Text(
-                                    text = "${minute.toString().padStart(2, '0').toPersianDigits()} دقیقه",
-                                    style = MaterialTheme.typography.titleMedium
-                                )
-                                IconButton(
-                                    onClick = { minute = (minute + 45) % 60 },
-                                    modifier = Modifier.testTag("minute_minus_button")
+
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    Icon(Icons.Rounded.Remove, contentDescription = "کاهش دقیقه")
+                                    Text(
+                                        text = "دقیقه",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center
+                                    ) {
+                                        IconButton(
+                                            onClick = { minute = (minute + 15) % 60 },
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .testTag("minute_plus_button")
+                                        ) {
+                                            Icon(Icons.Rounded.Add, contentDescription = "افزایش دقیقه")
+                                        }
+                                        Text(
+                                            text = minute.toString().padStart(2, '0').toPersianDigits(),
+                                            style = MaterialTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1
+                                        )
+                                        IconButton(
+                                            onClick = { minute = (minute + 45) % 60 },
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .testTag("minute_minus_button")
+                                        ) {
+                                            Icon(Icons.Rounded.Remove, contentDescription = "کاهش دقیقه")
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -251,6 +317,8 @@ fun ReminderSettingsSheet(
                 }
             }
 
+            val testInteraction = remember { MutableInteractionSource() }
+            val saveInteraction = remember { MutableInteractionSource() }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -265,14 +333,21 @@ fun ReminderSettingsSheet(
                             onSendTestNotification()
                         }
                     },
+                    interactionSource = testInteraction,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .height(50.dp)
+                        .heightIn(min = 50.dp)
+                        .pressScale(testInteraction)
                         .testTag("test_notification_button")
                 ) {
                     Icon(Icons.Rounded.NotificationsActive, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("تست اعلان")
+                    Text(
+                        text = "تست اعلان",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
 
                 Button(
@@ -280,12 +355,19 @@ fun ReminderSettingsSheet(
                         onSave(enabled, hour, minute)
                         onDismiss()
                     },
+                    interactionSource = saveInteraction,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .height(50.dp)
+                        .heightIn(min = 50.dp)
+                        .pressScale(saveInteraction)
                         .testTag("save_reminder_button")
                 ) {
-                    Text("ذخیره تنظیمات")
+                    Text(
+                        text = "ذخیره تنظیمات",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
 

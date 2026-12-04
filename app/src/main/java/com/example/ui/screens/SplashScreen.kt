@@ -6,7 +6,6 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -40,11 +39,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -53,9 +50,11 @@ import com.example.domain.CreatureSpecies
 import com.example.domain.EquippedLoadout
 import com.example.domain.GeeMood
 import com.example.ui.components.BoxVelvetTheme
+import com.example.ui.components.FiveEggsInsideG5BoxContent
 import com.example.ui.components.GeeStageScene
 import com.example.ui.components.HandcraftedG5WoodenBox
 import com.example.ui.components.MemoryStarIcon
+import com.example.ui.components.SingleEggInsideG5BoxContent
 import com.example.ui.theme.SaffronGold
 
 @Composable
@@ -69,22 +68,6 @@ fun SplashScreen(
     modifier: Modifier = Modifier
 ) {
     val progress = remember { Animatable(0f) }
-    val entranceScale = remember { Animatable(0.75f) }
-    val peekLift = remember { Animatable(18f) }
-
-    LaunchedEffect(Unit) {
-        entranceScale.animateTo(
-            targetValue = 1f,
-            animationSpec = spring(dampingRatio = 0.62f, stiffness = 260f)
-        )
-    }
-
-    LaunchedEffect(Unit) {
-        peekLift.animateTo(
-            targetValue = -10f,
-            animationSpec = spring(dampingRatio = 0.52f, stiffness = 200f)
-        )
-    }
 
     LaunchedEffect(Unit) {
         progress.animateTo(
@@ -98,22 +81,13 @@ fun SplashScreen(
 
     val infiniteTransition = rememberInfiniteTransition(label = "splash_ambient")
     val floatOffset by infiniteTransition.animateFloat(
-        initialValue = -5f,
-        targetValue = 5f,
+        initialValue = -4f,
+        targetValue = 4f,
         animationSpec = infiniteRepeatable(
-            animation = tween(1050, easing = FastOutSlowInEasing),
+            animation = tween(1150, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "floating_stars"
-    )
-    val lidAngle by infiniteTransition.animateFloat(
-        initialValue = -10f,
-        targetValue = -4f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(900, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "box_lid"
     )
 
     val subtitleLabel = when {
@@ -124,7 +98,7 @@ fun SplashScreen(
     }
 
     val footerLabel = when {
-        species == null -> "درِ جعبه‌ی چوبی جی ۵ آرام باز می‌شه..."
+        species == null -> "پنج تخم مرموز توی جعبه‌ی چوبی جی ۵ می‌درخشن..."
         geeStage <= 1 -> "${species.eggTitlePersian} داره گرم و درخشان می‌شه..."
         creatureName.isNotBlank() -> "$creatureName داره از جعبه‌ی جی ۵ سرک می‌کشه..."
         else -> "همراه‌ت داره از جعبه‌ی جی ۵ سرک می‌کشه..."
@@ -163,26 +137,21 @@ fun SplashScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .safeDrawingPadding()
-                .padding(horizontal = 28.dp, vertical = 32.dp),
+                .padding(horizontal = 24.dp, vertical = 28.dp),
             verticalArrangement = Arrangement.SpaceBetween,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(20.dp),
-                modifier = Modifier.graphicsLayer {
-                    scaleX = entranceScale.value
-                    scaleY = entranceScale.value
-                }
+                verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
                 BoxPeekingLogo(
                     species = species,
                     geeStage = geeStage.coerceAtLeast(1),
                     loadout = loadout,
-                    floatOffsetDp = floatOffset,
-                    peekOffsetDp = peekLift.value
+                    floatOffsetDp = floatOffset
                 )
 
                 Column(
@@ -288,72 +257,66 @@ private fun BoxPeekingLogo(
     species: CreatureSpecies?,
     geeStage: Int,
     loadout: EquippedLoadout,
-    floatOffsetDp: Float,
-    peekOffsetDp: Float
+    floatOffsetDp: Float
 ) {
     Box(
-        modifier = Modifier.size(214.dp),
+        modifier = Modifier.size(width = 272.dp, height = 216.dp),
         contentAlignment = Alignment.Center
     ) {
         Box(
             modifier = Modifier
-                .size(176.dp)
+                .size(196.dp)
                 .clip(CircleShape)
                 .background(Color.White.copy(alpha = 0.09f))
         )
 
         MemoryStarIcon(
             modifier = Modifier
-                .offset(x = (-68).dp, y = (-54 + floatOffsetDp).dp)
+                .offset(x = (-92).dp, y = (-64 + floatOffsetDp).dp)
                 .size(22.dp)
         )
         MemoryStarIcon(
             modifier = Modifier
-                .offset(x = 68.dp, y = (-46 - floatOffsetDp).dp)
+                .offset(x = 92.dp, y = (-56 - floatOffsetDp).dp)
                 .size(18.dp)
         )
 
         HandcraftedG5WoodenBox(
-            lidOpenFraction = 0.56f,
+            lidOpenFraction = 0.88f,
             enableIdleAnimation = true,
             velvetTheme = BoxVelvetTheme.BURGUNDY,
-            glowIntensity = 1.15f,
+            glowIntensity = 1.18f,
             showFrontG5Plate = true,
-            modifier = Modifier.size(width = 200.dp, height = 166.dp)
+            modifier = Modifier
+                .size(width = 260.dp, height = 200.dp)
+                .testTag("splash_wooden_box")
         ) {
-            if (species != null) {
-                GeeStageScene(
-                    species = species,
-                    stage = if (geeStage <= 1) 1 else geeStage,
-                    mood = GeeMood.HAPPY,
-                    loadout = loadout,
-                    showRoomBackground = false,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 36.dp)
-                        .offset(y = (peekOffsetDp * 0.45f + floatOffsetDp * 0.45f).dp)
-                        .size(96.dp)
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 52.dp)
-                        .offset(y = (peekOffsetDp * 0.35f + floatOffsetDp * 0.45f).dp)
-                        .size(72.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(CircleShape)
-                            .background(
-                                Brush.radialGradient(
-                                    listOf(Color(0xFFFFF3B0), SaffronGold.copy(alpha = 0.55f), Color.Transparent)
-                                )
-                            )
+            when {
+                species == null -> {
+                    FiveEggsInsideG5BoxContent(
+                        rowTag = "splash_five_eggs_row",
+                        eggTagPrefix = "splash_egg_"
                     )
-                    MemoryStarIcon(modifier = Modifier.size(38.dp))
+                }
+                geeStage <= 1 -> {
+                    SingleEggInsideG5BoxContent(
+                        species = species,
+                        modifier = Modifier.testTag("splash_chosen_egg")
+                    )
+                }
+                else -> {
+                    GeeStageScene(
+                        species = species,
+                        stage = geeStage,
+                        mood = GeeMood.HAPPY,
+                        loadout = loadout,
+                        showRoomBackground = false,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 52.dp)
+                            .offset(y = (floatOffsetDp * 0.35f).dp)
+                            .size(104.dp)
+                    )
                 }
             }
         }

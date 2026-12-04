@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -163,6 +164,15 @@ fun ShortStoryIntroScreen(
     val isFinalBeat = beatIndex >= beats.lastIndex
     val visualBeat = currentBeat.visualBeat
 
+    BackHandler {
+        if (beatIndex > 0) {
+            beatIndex--
+            onStepBeatSound()
+        } else {
+            onRequestSkip()
+        }
+    }
+
     val transition = rememberInfiniteTransition(label = "intro_desk_scene")
     val warmGlow by transition.animateFloat(
         initialValue = 0.60f,
@@ -184,21 +194,21 @@ fun ShortStoryIntroScreen(
     )
 
     val boxLidOpen = when (visualBeat) {
-        IntroVisualBeat.MIND_LIGHT -> 0.06f
-        IntroVisualBeat.FOG_SETTLING -> 0.04f
-        IntroVisualBeat.BOX_CLEARS_FOG -> 0.42f
-        IntroVisualBeat.FIVE_MYSTERY_EGGS -> 0.88f
-        IntroVisualBeat.COMPANION_HELPER -> 0.88f
-        IntroVisualBeat.STAYS_IN_MIND -> 0.72f
+        IntroVisualBeat.MIND_LIGHT,
+        IntroVisualBeat.FOG_SETTLING,
+        IntroVisualBeat.BOX_CLEARS_FOG -> 0f
+        IntroVisualBeat.FIVE_MYSTERY_EGGS,
+        IntroVisualBeat.COMPANION_HELPER,
+        IntroVisualBeat.STAYS_IN_MIND -> 0.88f
     }
 
     val boxGlowIntensity = when (visualBeat) {
-        IntroVisualBeat.MIND_LIGHT -> 0.5f
-        IntroVisualBeat.FOG_SETTLING -> 0.2f
+        IntroVisualBeat.MIND_LIGHT -> 0.6f
+        IntroVisualBeat.FOG_SETTLING -> 0.25f
         IntroVisualBeat.BOX_CLEARS_FOG -> 1.25f
-        IntroVisualBeat.FIVE_MYSTERY_EGGS -> 1.15f
+        IntroVisualBeat.FIVE_MYSTERY_EGGS -> 1.18f
         IntroVisualBeat.COMPANION_HELPER -> 1.25f
-        IntroVisualBeat.STAYS_IN_MIND -> 1.35f
+        IntroVisualBeat.STAYS_IN_MIND -> 1.32f
     }
 
     val fogStrength by animateFloatAsState(
@@ -299,7 +309,9 @@ fun ShortStoryIntroScreen(
                     )
                 }
 
-                // Handcrafted G5 Wooden Box centered on desk
+                // Handcrafted G5 Wooden Box centered on desk:
+                // FiveEggsInsideG5BoxContent is always attached so the instant the lid opens (> 0.03f),
+                // all 5 eggs are revealed together with zero empty-box flash.
                 HandcraftedG5WoodenBox(
                     lidOpenFraction = boxLidOpen,
                     enableIdleAnimation = true,
@@ -310,47 +322,15 @@ fun ShortStoryIntroScreen(
                         .align(Alignment.BottomCenter)
                         .padding(bottom = if (isCompactHeight) 6.dp else 14.dp)
                         .size(
-                            width = if (isCompactHeight) 244.dp else 284.dp,
-                            height = if (isCompactHeight) 186.dp else 224.dp
+                            width = if (isCompactHeight) 264.dp else 296.dp,
+                            height = if (isCompactHeight) 196.dp else 224.dp
                         )
+                        .testTag("intro_wooden_box")
                 ) {
-                    if (visualBeat == IntroVisualBeat.FIVE_MYSTERY_EGGS ||
-                        visualBeat == IntroVisualBeat.COMPANION_HELPER ||
-                        visualBeat == IntroVisualBeat.STAYS_IN_MIND
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth(0.75f)
-                                .align(Alignment.BottomCenter)
-                                .padding(bottom = if (isCompactHeight) 56.dp else 68.dp),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.Bottom
-                        ) {
-                            CreatureSpecies.entries.forEachIndexed { idx, sp ->
-                                val highlightCompanion =
-                                    visualBeat == IntroVisualBeat.COMPANION_HELPER && idx == 0
-                                Box(
-                                    modifier = Modifier
-                                        .size(
-                                            when {
-                                                highlightCompanion -> if (isCompactHeight) 44.dp else 50.dp
-                                                isCompactHeight -> 34.dp
-                                                else -> 40.dp
-                                            }
-                                        )
-                                        .offset(y = if (highlightCompanion) (-8).dp else 0.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    MysteryEggCanvas(
-                                        species = sp,
-                                        wobblePhaseOffset = idx * 0.9f,
-                                        isPickedUp = highlightCompanion,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    FiveEggsInsideG5BoxContent(
+                        rowTag = "intro_five_eggs_row",
+                        eggTagPrefix = "intro_egg_"
+                    )
                 }
 
                 // Memory light orb & soft forgetting-fog layer driven by current visualBeat

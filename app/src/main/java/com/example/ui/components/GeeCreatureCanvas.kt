@@ -50,33 +50,38 @@ fun MysteryEggCanvas(
     species: CreatureSpecies,
     wobblePhaseOffset: Float = 0f,
     isPickedUp: Boolean = false,
+    fillSlot: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "egg_idle_${species.id}")
-    val shimmer by infiniteTransition.animateFloat(
-        initialValue = 0.65f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "egg_shimmer"
-    )
-    val wobble by infiniteTransition.animateFloat(
-        initialValue = -3.5f,
-        targetValue = 3.5f,
-        animationSpec = infiniteRepeatable(tween(1500, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "egg_wobble"
-    )
-    val breath by infiniteTransition.animateFloat(
+    val cyclePhase by infiniteTransition.animateFloat(
         initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1300, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "egg_breath"
+        targetValue = (2.0 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(2600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "egg_cycle_phase"
     )
+
+    val phase = cyclePhase + wobblePhaseOffset
+    val wobbleDegrees = kotlin.math.sin(phase) * (if (isPickedUp) 4.2f else 3.2f)
+    val shimmer = 0.68f + 0.32f * (0.5f + 0.5f * kotlin.math.sin(phase * 1.1f + 0.6f))
+    val breath = 0.5f + 0.5f * kotlin.math.cos(phase)
 
     Canvas(modifier = modifier) {
         val cx = size.width * 0.5f
-        val cy = size.height * (if (isPickedUp) 0.50f else 0.56f)
-        val unit = minOf(size.width, size.height) * (if (isPickedUp) 0.36f else 0.34f)
-        rotate(degrees = wobble + wobblePhaseOffset, pivot = Offset(cx, cy + unit * 0.3f)) {
+        val cy = if (fillSlot) {
+            size.height * (if (isPickedUp) 0.51f else 0.54f)
+        } else {
+            size.height * (if (isPickedUp) 0.50f else 0.56f)
+        }
+        val unit = if (fillSlot) {
+            minOf(size.width / 1.40f, size.height / 1.68f) * (if (isPickedUp) 1.05f else 1.0f)
+        } else {
+            minOf(size.width, size.height) * (if (isPickedUp) 0.36f else 0.34f)
+        }
+        rotate(degrees = wobbleDegrees, pivot = Offset(cx, cy + unit * 0.34f)) {
             drawMysteryEgg(
                 species = species,
                 cx = cx,

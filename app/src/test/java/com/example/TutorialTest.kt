@@ -43,6 +43,7 @@ import com.example.ui.components.TutorialBoundsRegistry
 import com.example.ui.components.TutorialSpotlightOverlay
 import com.example.ui.components.tutorialTarget
 import com.example.ui.screens.EggSelectionScreen
+import com.example.ui.screens.SplashScreen
 import com.example.ui.theme.G5BoxTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -489,5 +490,171 @@ class TutorialTest {
         composeRule.waitForIdle()
         assertEquals(3, fabClickCount)
         assertTrue(showEditor.value)
+    }
+
+    @Test
+    fun `splash screen shows open wooden box with all 5 eggs from first frame when no egg chosen`() {
+        composeRule.mainClock.autoAdvance = false
+
+        composeRule.setContent {
+            G5BoxTheme {
+                Box(modifier = Modifier.width(360.dp).height(640.dp)) {
+                    SplashScreen(
+                        message = "در حال آماده سازی...",
+                        species = null
+                    )
+                }
+            }
+        }
+
+        // First rendered frame: open box already has all 5 eggs side by side, never empty
+        composeRule.mainClock.advanceTimeBy(16L)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("splash_wooden_box").assertIsDisplayed()
+        composeRule.onNodeWithTag("splash_five_eggs_row", useUnmergedTree = true).assertIsDisplayed()
+
+        val boxBounds = composeRule.onNodeWithTag("splash_wooden_box").getUnclippedBoundsInRoot()
+        val frontRimY = boxBounds.top + (boxBounds.bottom - boxBounds.top) * 0.546f
+
+        CreatureSpecies.entries.forEach { species ->
+            val eggNode = composeRule.onNodeWithTag("splash_egg_${species.id}", useUnmergedTree = true)
+            eggNode.assertIsDisplayed()
+            val eggBounds = eggNode.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Splash egg ${species.id} upper half (top=${eggBounds.top}) must be clearly visible above rim ($frontRimY)",
+                eggBounds.top < frontRimY
+            )
+        }
+    }
+
+    @Test
+    fun `splash screen after egg selection shows only chosen egg or hatched creature and never all 5 eggs`() {
+        composeRule.mainClock.autoAdvance = false
+        val stageState = androidx.compose.runtime.mutableIntStateOf(1)
+
+        composeRule.setContent {
+            G5BoxTheme {
+                Box(modifier = Modifier.width(360.dp).height(640.dp)) {
+                    SplashScreen(
+                        message = "خوش اومدی!",
+                        species = CreatureSpecies.WAVE,
+                        geeStage = stageState.intValue
+                    )
+                }
+            }
+        }
+
+        composeRule.mainClock.advanceTimeBy(32L)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("splash_wooden_box").assertIsDisplayed()
+        composeRule.onNodeWithTag("splash_chosen_egg", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("splash_five_eggs_row", useUnmergedTree = true).assertDoesNotExist()
+
+        composeRule.runOnUiThread { stageState.intValue = 2 }
+        composeRule.mainClock.advanceTimeBy(32L)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("splash_five_eggs_row", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("splash_chosen_egg", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `intro box opens directly to all 5 eggs on beat 3 with zero empty-box flash`() {
+        composeRule.mainClock.autoAdvance = false
+
+        composeRule.setContent {
+            G5BoxTheme {
+                Box(modifier = Modifier.width(360.dp).height(640.dp)) {
+                    ShortStoryIntroScreen(onOpenBox = {})
+                }
+            }
+        }
+
+        // Beats 0, 1, 2 keep box closed so eggs stay tucked inside and box never looks empty open
+        repeat(3) {
+            composeRule.mainClock.advanceTimeBy(3500L)
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("intro_five_eggs_row", useUnmergedTree = true).assertDoesNotExist()
+            composeRule.onNodeWithTag("intro_speech_bubble").performClick()
+        }
+
+        // Immediately at the start of opening on Beat 3 (~60ms into the 480ms lid animation),
+        // all 5 eggs are ALREADY present inside the opening box (never empty).
+        composeRule.mainClock.advanceTimeBy(60L)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("intro_five_eggs_row", useUnmergedTree = true).assertExists()
+        CreatureSpecies.entries.forEach { species ->
+            composeRule.onNodeWithTag("intro_egg_${species.id}", useUnmergedTree = true).assertExists()
+        }
+
+        // Once lid finishes opening, all 5 eggs are displayed with upper halves clearly above the front rim
+        composeRule.mainClock.advanceTimeBy(600L)
+        composeRule.waitForIdle()
+        val boxBounds = composeRule.onNodeWithTag("intro_wooden_box").getUnclippedBoundsInRoot()
+        val frontRimY = boxBounds.top + (boxBounds.bottom - boxBounds.top) * 0.546f
+
+        CreatureSpecies.entries.forEach { species ->
+            val eggNode = composeRule.onNodeWithTag("intro_egg_${species.id}", useUnmergedTree = true)
+            eggNode.assertIsDisplayed()
+            val eggBounds = eggNode.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Intro egg ${species.id} upper half (top=${eggBounds.top}) must sit above rim ($frontRimY)",
+                eggBounds.top < frontRimY
+            )
+        }
+    }
+
+    @Test
+    fun `egg selection displays all 5 eggs on frame 1 and keeps only chosen egg after confirm`() {
+        composeRule.mainClock.autoAdvance = false
+        var confirmedSpecies: CreatureSpecies? = null
+
+        composeRule.setContent {
+            G5BoxTheme {
+                Box(modifier = Modifier.width(360.dp).height(640.dp)) {
+                    EggSelectionScreen(
+                        onInspectEgg = {},
+                        onConfirmEgg = { confirmedSpecies = it },
+                        isTutorialActive = false
+                    )
+                }
+            }
+        }
+
+        // Frame 1: all 5 distinct eggs are already sitting side by side inside the wooden box
+        composeRule.mainClock.advanceTimeBy(16L)
+        composeRule.waitForIdle()
+
+        val boxBounds = composeRule.onNodeWithTag("egg_wooden_box").getUnclippedBoundsInRoot()
+        val frontRimY = boxBounds.top + (boxBounds.bottom - boxBounds.top) * 0.546f
+
+        CreatureSpecies.entries.forEach { species ->
+            val eggNode = composeRule.onNodeWithTag("egg_option_${species.id}", useUnmergedTree = true)
+            eggNode.assertIsDisplayed()
+            val eggBounds = eggNode.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Selection egg ${species.id} upper half (top=${eggBounds.top}) must sit above rim ($frontRimY)",
+                eggBounds.top < frontRimY
+            )
+        }
+
+        // Confirm first egg -> chosen egg stays and centers while others fade softly before navigation callback
+        composeRule.onNodeWithTag("choose_egg_button").performClick()
+        composeRule.mainClock.advanceTimeBy(200L)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("confirm_egg_dialog_button").performClick()
+
+        // Mid-transition (~300ms): still visible while 4 others fade softly, not yet navigated away
+        composeRule.mainClock.advanceTimeBy(300L)
+        composeRule.waitForIdle()
+        assertNull(confirmedSpecies)
+        composeRule.onNodeWithTag("egg_option_spark", useUnmergedTree = true).assertIsDisplayed()
+
+        // After 520ms fade + settle delay (total > 760ms): callback delivers the chosen egg
+        composeRule.mainClock.advanceTimeBy(600L)
+        composeRule.waitForIdle()
+        assertEquals(CreatureSpecies.SPARK, confirmedSpecies)
     }
 }

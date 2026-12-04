@@ -15,7 +15,6 @@ import com.example.MainActivity
 import com.example.R
 import com.example.domain.CreatureSpecies
 import com.example.domain.StoryCatalog
-import com.example.feedback.FeedbackManager
 import com.example.util.toPersianDigits
 
 object NotificationHelper {
@@ -36,7 +35,7 @@ object NotificationHelper {
             ).apply {
                 description = descriptionText
                 enableVibration(true)
-                vibrationPattern = longArrayOf(0L, 140L, 80L, 180L)
+                vibrationPattern = longArrayOf(0L, 120L, 70L, 150L)
             }
 
             val quietChannel = NotificationChannel(
@@ -122,12 +121,15 @@ object NotificationHelper {
             .setAutoCancel(true)
 
         if (vibrationEnabled) {
-            builder.setVibrate(longArrayOf(0L, 140L, 80L, 180L))
-            FeedbackManager.vibrateNotification(context, enabled = true)
+            builder.setVibrate(longArrayOf(0L, 120L, 70L, 150L))
         } else {
             builder.setSilent(false)
         }
 
-        NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, builder.build())
+        try {
+            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, builder.build())
+        } catch (_: SecurityException) {
+            // Permission revoked concurrently; ignore safely
+        }
     }
 }

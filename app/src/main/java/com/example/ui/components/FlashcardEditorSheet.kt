@@ -1,12 +1,15 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -39,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.local.FlashcardEntity
 import com.example.ui.theme.SaffronGold
@@ -111,12 +115,15 @@ fun FlashcardEditorSheet(
                         }
 
                         if (onAddSampleCards != null) {
+                            val sampleInteraction = remember { MutableInteractionSource() }
                             OutlinedButton(
                                 onClick = onAddSampleCards,
+                                interactionSource = sampleInteraction,
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(44.dp)
+                                    .heightIn(min = 48.dp)
+                                    .pressScale(sampleInteraction)
                                     .testTag("add_sample_cards_button")
                             ) {
                                 Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -124,7 +131,9 @@ fun FlashcardEditorSheet(
                                 Text(
                                     text = "افزودن چند کارت نمونه (۳ کارت آماده)",
                                     style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -188,6 +197,8 @@ fun FlashcardEditorSheet(
                 )
             }
 
+            val saveNextInteraction = remember { MutableInteractionSource() }
+            val saveInteraction = remember { MutableInteractionSource() }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -204,14 +215,21 @@ fun FlashcardEditorSheet(
                                 showError = false
                             }
                         },
+                        interactionSource = saveNextInteraction,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .height(50.dp)
+                            .heightIn(min = 50.dp)
+                            .pressScale(saveNextInteraction)
                             .testTag("save_and_next_button")
                     ) {
                         Icon(Icons.Rounded.Add, contentDescription = null)
                         Spacer(modifier = Modifier.padding(horizontal = 2.dp))
-                        Text("ذخیره و بعدی")
+                        Text(
+                            text = "ذخیره و بعدی",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
 
@@ -223,14 +241,21 @@ fun FlashcardEditorSheet(
                             onSave(question, answer, false)
                         }
                     },
+                    interactionSource = saveInteraction,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .height(50.dp)
+                        .heightIn(min = 50.dp)
+                        .pressScale(saveInteraction)
                         .testTag("save_card_button")
                 ) {
                     Icon(Icons.Rounded.Check, contentDescription = null)
                     Spacer(modifier = Modifier.padding(horizontal = 2.dp))
-                    Text(if (editingCard == null) "ذخیره کارت" else "ذخیره تغییرات")
+                    Text(
+                        text = if (editingCard == null) "ذخیره کارت" else "ذخیره تغییرات",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
 

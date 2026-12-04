@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -70,13 +71,14 @@ import com.example.domain.LibrarianProp
 import com.example.domain.TutorialCatalog
 import com.example.domain.TutorialStep
 import com.example.ui.components.BoxVelvetTheme
+import com.example.ui.components.FiveEggsInsideG5BoxContent
 import com.example.ui.components.HandcraftedG5WoodenBox
 import com.example.ui.components.LibrarianBookwormAvatar
-import com.example.ui.components.MysteryEggCanvas
 import com.example.ui.components.SpeechTailSide
 import com.example.ui.components.TutorialBoundsRegistry
 import com.example.ui.components.TypewriterSpeechBubble
 import com.example.ui.components.drawCozyEveningDeskRoom
+import com.example.ui.components.pressScale
 import com.example.ui.theme.EmeraldSage
 import com.example.ui.theme.SaffronGold
 import com.example.ui.theme.VazirmatnFontFamily
@@ -137,11 +139,11 @@ fun EggSelectionScreen(
         onPreviewedEggChanged?.invoke(warmedEggSpecies != null)
     }
 
-    // Non-tutorial quick confirm transition
+    // Non-tutorial quick confirm transition (lets user watch the 4 other eggs softly fade out)
     LaunchedEffect(confirmedTarget, isTutorialActive) {
         val target = confirmedTarget ?: return@LaunchedEffect
         if (!isTutorialActive) {
-            delay(460L)
+            delay(760L)
             onConfirmEgg(target)
         }
     }
@@ -169,283 +171,127 @@ fun EggSelectionScreen(
                 .fillMaxSize()
                 .safeDrawingPadding()
         ) {
-            if (postConfirmBeat > 0 && confirmedTarget != null) {
-                // Post-confirm celebration: chosen egg glowing inside the open handcrafted G5 box
-                val chosen = confirmedTarget!!
-                val glowColor = Color(chosen.secondaryColorHex)
-                Column(
+            val chosen = confirmedTarget
+            val postConfirmSpecies = if (postConfirmBeat > 0) chosen else null
+            val inPostConfirmTutorial = postConfirmSpecies != null
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 620.dp)
+                    .align(Alignment.Center)
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                // Top Header Bar
+                Row(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .widthIn(max = 600.dp)
-                        .align(Alignment.Center)
-                        .padding(horizontal = 18.dp, vertical = 14.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                        .fillMaxWidth()
+                        .padding(bottom = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (isTutorialActive) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            TutorialStepPill(stepNumber = TutorialStep.CHOOSE_EGG.displayStepNumber)
-                            TutorialSkipChip(onClick = onRequestSkipTutorial)
-                        }
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            HandcraftedG5WoodenBox(
-                                lidOpenFraction = 0.88f,
-                                enableIdleAnimation = true,
-                                velvetTheme = BoxVelvetTheme.BURGUNDY,
-                                glowIntensity = 1.25f,
-                                showFrontG5Plate = true,
-                                modifier = Modifier.size(
-                                    width = if (isCompactHeight) 244.dp else 284.dp,
-                                    height = if (isCompactHeight) 184.dp else 214.dp
-                                )
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.BottomCenter)
-                                        .padding(bottom = if (isCompactHeight) 64.dp else 76.dp)
-                                        .size(if (isCompactHeight) 104.dp else 120.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            Brush.radialGradient(
-                                                colors = listOf(
-                                                    glowColor.copy(alpha = 0.45f),
-                                                    Color.Transparent
-                                                )
-                                            )
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    MysteryEggCanvas(
-                                        species = chosen,
-                                        isPickedUp = true,
-                                        modifier = Modifier.size(if (isCompactHeight) 82.dp else 94.dp)
-                                    )
-                                }
-                            }
-
-                            Surface(
-                                shape = RoundedCornerShape(18.dp),
-                                color = Color(0xFFFFFBF2),
-                                border = BorderStroke(1.8.dp, glowColor),
-                                modifier = Modifier.padding(horizontal = 12.dp)
-                            ) {
-                                Text(
-                                    text = chosen.eggTitlePersian,
-                                    fontFamily = VazirmatnFontFamily,
-                                    fontSize = 19.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF1A1204),
-                                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    // Bottom celebration guide + speech bubble
-                    val beatText = if (postConfirmBeat == 1) {
-                        TutorialCatalog.EGG_CONFIRMED_LINE_1
-                    } else {
-                        TutorialCatalog.EGG_CONFIRMED_LINE_2
-                    }
-                    val beatExpr = if (postConfirmBeat == 1) {
-                        LibrarianExpression.CHEERING
-                    } else {
-                        LibrarianExpression.WAVING
-                    }
-
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp, bottom = 6.dp),
-                        verticalAlignment = Alignment.Bottom,
+                        verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        LibrarianBookwormAvatar(
-                            expression = beatExpr,
-                            prop = LibrarianProp.LANTERN,
-                            enterFromSide = true,
-                            modifier = Modifier.size(if (isCompactHeight) 88.dp else 104.dp)
-                        )
-
-                        TypewriterSpeechBubble(
-                            fullText = beatText,
-                            tailSide = SpeechTailSide.START,
-                            showContinueArrow = true,
-                            continueLabel = if (postConfirmBeat == 1) "ادامه" else "بریم برای آموزش مرور!",
-                            textSize = if (isCompactHeight) 16.sp else 17.sp,
-                            onTypeBlip = onTypeBlip,
-                            onContinueTap = {
-                                if (postConfirmBeat == 1) {
-                                    postConfirmBeat = 2
-                                } else {
-                                    onConfirmEgg(chosen)
-                                }
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("egg_post_confirm_bubble")
-                        )
-                    }
-                }
-            } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .widthIn(max = 620.dp)
-                        .align(Alignment.Center)
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    // Top Header Bar
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                        if (isTutorialActive) {
+                            TutorialStepPill(stepNumber = TutorialStep.CHOOSE_EGG.displayStepNumber)
+                        }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            if (isTutorialActive) {
-                                TutorialStepPill(stepNumber = TutorialStep.CHOOSE_EGG.displayStepNumber)
-                            }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = SaffronGold,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Text(
-                                    text = "انتخاب تخم مرموز",
-                                    fontFamily = VazirmatnFontFamily,
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFFFFF2D6)
-                                )
-                            }
-                        }
-
-                        if (isTutorialActive) {
-                            TutorialSkipChip(onClick = onRequestSkipTutorial)
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                tint = SaffronGold,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = if (chosen != null) chosen.eggTitlePersian else "انتخاب تخم مرموز",
+                                fontFamily = VazirmatnFontFamily,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFFFF2D6)
+                            )
                         }
                     }
 
-                    // Scrollable Wooden Box with 5 Eggs + Selector Bar + Hint Card + Confirm Button
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .verticalScroll(scrollState),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 7.dp else 10.dp)
-                    ) {
-                        // Open Handcrafted Wooden G5 Box displaying all 5 mystery eggs side by side on velvet
-                        HandcraftedG5WoodenBox(
-                            lidOpenFraction = 0.88f,
-                            enableIdleAnimation = true,
-                            velvetTheme = BoxVelvetTheme.BURGUNDY,
-                            glowIntensity = 1.18f,
-                            showFrontG5Plate = true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(if (isCompactHeight) 164.dp else 198.dp)
-                                .testTag("egg_wooden_box")
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth(0.76f)
-                                    .align(Alignment.BottomCenter)
-                                    .padding(bottom = if (isCompactHeight) 56.dp else 68.dp),
-                                horizontalArrangement = Arrangement.SpaceEvenly,
-                                verticalAlignment = Alignment.Bottom
-                            ) {
-                                speciesList.forEachIndexed { idx, species ->
-                                    val isSelected = idx == selectedIndex
-                                    val isWarmed = warmedEggSpecies == species
-                                    val eggScale by animateFloatAsState(
-                                        targetValue = when {
-                                            isSelected && isWarmed -> 1.24f
-                                            isSelected -> 1.14f
-                                            else -> 0.84f
-                                        },
-                                        animationSpec = tween(260, easing = FastOutSlowInEasing),
-                                        label = "egg_slot_scale_${species.id}"
-                                    )
-                                    val liftDp by animateDpAsState(
-                                        targetValue = if (isSelected) (-9).dp else 0.dp,
-                                        animationSpec = tween(260, easing = FastOutSlowInEasing),
-                                        label = "egg_slot_lift_${species.id}"
-                                    )
-                                    val accentGlow = Color(species.secondaryColorHex)
-                                    val eggSlotSize = if (isCompactHeight) 48.dp else 56.dp
+                    if (isTutorialActive) {
+                        TutorialSkipChip(onClick = onRequestSkipTutorial)
+                    }
+                }
 
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .widthIn(min = 48.dp)
-                                            .height(if (isCompactHeight) 66.dp else 76.dp)
-                                            .offset(y = liftDp)
-                                            .clickable(
-                                                interactionSource = remember { MutableInteractionSource() },
-                                                indication = null,
-                                                enabled = confirmedTarget == null
-                                            ) {
-                                                selectedIndex = idx
-                                                warmedEggSpecies = species
-                                                lastTappedSpeciesForTip = species
-                                                hintPulseTrigger++
-                                                onInspectEgg(species)
-                                            }
-                                            .testTag("egg_option_${species.id}"),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        if (isSelected) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(eggSlotSize + 14.dp)
-                                                    .clip(CircleShape)
-                                                    .background(
-                                                        Brush.radialGradient(
-                                                            colors = listOf(
-                                                                accentGlow.copy(alpha = if (isWarmed) 0.72f else 0.50f),
-                                                                Color.Transparent
-                                                            )
-                                                        )
-                                                    )
-                                            )
-                                        }
-                                        MysteryEggCanvas(
-                                            species = species,
-                                            wobblePhaseOffset = idx * 1.1f,
-                                            isPickedUp = isSelected || isWarmed,
-                                            modifier = Modifier
-                                                .size(eggSlotSize)
-                                                .scale(eggScale)
-                                        )
-                                    }
+                // Shared Open Wooden G5 Box:
+                // Always renders the 5 eggs from frame 1; after confirmation the 4 unchosen eggs
+                // fade away softly while the chosen egg stays centered and glowing.
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(scrollState),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = if (inPostConfirmTutorial) {
+                        Arrangement.Center
+                    } else {
+                        Arrangement.spacedBy(if (isCompactHeight) 7.dp else 10.dp)
+                    }
+                ) {
+                    HandcraftedG5WoodenBox(
+                        lidOpenFraction = 0.88f,
+                        enableIdleAnimation = true,
+                        velvetTheme = BoxVelvetTheme.BURGUNDY,
+                        glowIntensity = if (chosen != null) 1.28f else 1.18f,
+                        showFrontG5Plate = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(
+                                when {
+                                    inPostConfirmTutorial && isCompactHeight -> 196.dp
+                                    inPostConfirmTutorial -> 228.dp
+                                    isCompactHeight -> 174.dp
+                                    else -> 206.dp
                                 }
-                            }
+                            )
+                            .testTag("egg_wooden_box")
+                    ) {
+                        FiveEggsInsideG5BoxContent(
+                            selectedSpecies = currentSpecies,
+                            warmedSpecies = warmedEggSpecies,
+                            confirmedSpecies = chosen,
+                            interactive = chosen == null,
+                            onEggClick = { species ->
+                                val idx = speciesList.indexOf(species).coerceAtLeast(0)
+                                selectedIndex = idx
+                                warmedEggSpecies = species
+                                lastTappedSpeciesForTip = species
+                                hintPulseTrigger++
+                                onInspectEgg(species)
+                            },
+                            rowTag = "egg_selection_five_eggs_row",
+                            eggTagPrefix = "egg_option_"
+                        )
+                    }
+
+                    if (postConfirmSpecies != null) {
+                        val glowColor = Color(postConfirmSpecies.secondaryColorHex)
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = Color(0xFFFFFBF2),
+                            border = BorderStroke(1.8.dp, glowColor),
+                            modifier = Modifier.padding(top = 12.dp, start = 12.dp, end = 12.dp)
+                        ) {
+                            Text(
+                                text = postConfirmSpecies.eggTitlePersian,
+                                fontFamily = VazirmatnFontFamily,
+                                fontSize = 19.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF1A1204),
+                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
+                            )
                         }
+                    } else {
 
                         // Compact Prev / 5 Indicator Dots / Next bar cleanly below the wooden box
                         Row(
@@ -653,9 +499,11 @@ fun EggSelectionScreen(
                         }
 
                         // Big Confirm Choice Button
+                        val chooseEggInteraction = remember { MutableInteractionSource() }
                         Button(
                             onClick = { showConfirmDialog = true },
                             enabled = confirmedTarget == null,
+                            interactionSource = chooseEggInteraction,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = SaffronGold,
                                 contentColor = Color(0xFF1A1204)
@@ -663,7 +511,8 @@ fun EggSelectionScreen(
                             shape = RoundedCornerShape(16.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(if (isCompactHeight) 48.dp else 52.dp)
+                                .heightIn(min = if (isCompactHeight) 48.dp else 52.dp)
+                                .pressScale(chooseEggInteraction, enabled = confirmedTarget == null)
                                 .testTag("choose_egg_button")
                         ) {
                             Text(
@@ -673,57 +522,102 @@ fun EggSelectionScreen(
                                 fontWeight = FontWeight.Bold
                             )
                         }
+                    } // end of if (!inPostConfirmTutorial)
+                } // end of scrollable middle Column
+
+                // Bottom Corner Guide Dock (NEVER overlaps box, hint card, or button)
+                if (postConfirmSpecies != null) {
+                    val beatText = if (postConfirmBeat == 1) {
+                        TutorialCatalog.EGG_CONFIRMED_LINE_1
+                    } else {
+                        TutorialCatalog.EGG_CONFIRMED_LINE_2
+                    }
+                    val beatExpr = if (postConfirmBeat == 1) {
+                        LibrarianExpression.CHEERING
+                    } else {
+                        LibrarianExpression.WAVING
                     }
 
-                    // Bottom Corner Guide Dock (NEVER overlaps box, hint card, or button)
-                    if (isTutorialActive) {
-                        val guideText = lastTappedSpeciesForTip?.let {
-                            TutorialCatalog.eggTapReactionFor(it)
-                        } ?: TutorialCatalog.EGG_INITIAL_TIP
-                        val guideExpression = if (lastTappedSpeciesForTip != null) {
-                            LibrarianExpression.JUMPING_JOY
-                        } else {
-                            LibrarianExpression.THINKING
-                        }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        LibrarianBookwormAvatar(
+                            expression = beatExpr,
+                            prop = LibrarianProp.LANTERN,
+                            enterFromSide = true,
+                            modifier = Modifier.size(if (isCompactHeight) 88.dp else 104.dp)
+                        )
 
-                        Row(
+                        TypewriterSpeechBubble(
+                            fullText = beatText,
+                            tailSide = SpeechTailSide.START,
+                            showContinueArrow = true,
+                            continueLabel = if (postConfirmBeat == 1) "ادامه" else "بریم برای آموزش مرور!",
+                            textSize = if (isCompactHeight) 16.sp else 17.sp,
+                            onTypeBlip = onTypeBlip,
+                            onContinueTap = {
+                                if (postConfirmBeat == 1) {
+                                    postConfirmBeat = 2
+                                } else {
+                                    onConfirmEgg(postConfirmSpecies)
+                                }
+                            },
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 6.dp)
-                                .testTag("egg_screen_librarian_dock"),
-                            verticalAlignment = Alignment.Bottom,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(if (isCompactHeight) 78.dp else 92.dp)
-                                    .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null
-                                    ) {
-                                        tipReplayNonce++
-                                        onInspectEgg(currentSpecies)
-                                    }
-                                    .testTag("egg_librarian_avatar_tap")
-                            ) {
-                                LibrarianBookwormAvatar(
-                                    expression = guideExpression,
-                                    prop = LibrarianProp.LANTERN,
-                                    enterFromSide = tipReplayNonce >= 0,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            }
+                                .weight(1f)
+                                .testTag("egg_post_confirm_bubble")
+                        )
+                    }
+                } else if (isTutorialActive) {
+                    val guideText = lastTappedSpeciesForTip?.let {
+                        TutorialCatalog.eggTapReactionFor(it)
+                    } ?: TutorialCatalog.EGG_INITIAL_TIP
+                    val guideExpression = if (lastTappedSpeciesForTip != null) {
+                        LibrarianExpression.JUMPING_JOY
+                    } else {
+                        LibrarianExpression.THINKING
+                    }
 
-                            TypewriterSpeechBubble(
-                                fullText = if (tipReplayNonce > 0) "$guideText " else guideText,
-                                tailSide = SpeechTailSide.START,
-                                showContinueArrow = false,
-                                textSize = if (isCompactHeight) 15.5.sp else 16.sp,
-                                maxContentHeight = if (isCompactHeight) 110.dp else 132.dp,
-                                onTypeBlip = onTypeBlip,
-                                modifier = Modifier.weight(1f)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp)
+                            .testTag("egg_screen_librarian_dock"),
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(if (isCompactHeight) 78.dp else 92.dp)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) {
+                                    tipReplayNonce++
+                                    onInspectEgg(currentSpecies)
+                                }
+                                .testTag("egg_librarian_avatar_tap")
+                        ) {
+                            LibrarianBookwormAvatar(
+                                expression = guideExpression,
+                                prop = LibrarianProp.LANTERN,
+                                enterFromSide = tipReplayNonce >= 0,
+                                modifier = Modifier.fillMaxSize()
                             )
                         }
+
+                        TypewriterSpeechBubble(
+                            fullText = if (tipReplayNonce > 0) "$guideText " else guideText,
+                            tailSide = SpeechTailSide.START,
+                            showContinueArrow = false,
+                            textSize = if (isCompactHeight) 15.5.sp else 16.sp,
+                            maxContentHeight = if (isCompactHeight) 110.dp else 132.dp,
+                            onTypeBlip = onTypeBlip,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
             }

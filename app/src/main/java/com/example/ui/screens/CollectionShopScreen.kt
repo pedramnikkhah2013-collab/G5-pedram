@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -46,6 +48,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.domain.CollectibleItem
 import com.example.domain.EquippedLoadout
@@ -59,6 +62,7 @@ import com.example.ui.components.CollectibleItemThumbnail
 import com.example.ui.components.GeeAnimationCue
 import com.example.ui.components.GeeStageScene
 import com.example.ui.components.LibrarianScreenHintCard
+import com.example.ui.components.pressScale
 import com.example.ui.theme.EmeraldSage
 import com.example.ui.theme.SaffronGold
 import com.example.util.toPersianDigits
@@ -196,14 +200,16 @@ fun CollectionShopScreen(
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "فروشگاه و مجموعه‌ی من",
                             style = MaterialTheme.typography.headlineMedium,
-                            color = MaterialTheme.colorScheme.onBackground
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "${unlockedIds.size.toPersianDigits()} از ${ShopCatalog.ITEMS.size.toPersianDigits()} آیتم جمع‌آوری شده",
@@ -228,6 +234,7 @@ fun CollectionShopScreen(
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
                                 modifier = Modifier.testTag("shop_coins_text")
                             )
                         }
@@ -316,8 +323,10 @@ fun CollectionShopScreen(
                 ) {
                     WardrobeTab.entries.forEach { tab ->
                         val selected = activeTab == tab
+                        val tabInteraction = remember(tab) { MutableInteractionSource() }
                         Surface(
                             onClick = { activeTab = tab },
+                            interactionSource = tabInteraction,
                             shape = RoundedCornerShape(14.dp),
                             color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
                             border = BorderStroke(
@@ -326,11 +335,14 @@ fun CollectionShopScreen(
                             ),
                             modifier = Modifier
                                 .weight(1f)
-                                .height(46.dp)
+                                .heightIn(min = 48.dp)
+                                .pressScale(tabInteraction)
                                 .testTag("wardrobe_tab_${tab.name.lowercase()}")
                         ) {
                             Row(
-                                modifier = Modifier.fillMaxSize(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 12.dp),
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -345,6 +357,8 @@ fun CollectionShopScreen(
                                     text = tab.label,
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
                                 )
                             }
@@ -376,20 +390,48 @@ fun CollectionShopScreen(
                 }
             }
 
-            items(displayedItems, key = { it.id }) { item ->
-                val isOwned = item.id in unlockedIds
-                val isEquipped = isItemEquipped(item, loadout)
-                val showSilhouette = activeTab == WardrobeTab.MY_COLLECTION && !isOwned
+            if (displayedItems.isEmpty()) {
+                item(key = "shop_empty_category") {
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "در این دسته هنوز آیتمی پیدا نشد",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            OutlinedButton(onClick = { selectedCategory = null }) {
+                                Text("نمایش همه دسته‌ها")
+                            }
+                        }
+                    }
+                }
+            } else {
+                items(displayedItems, key = { it.id }) { item ->
+                    val isOwned = item.id in unlockedIds
+                    val isEquipped = isItemEquipped(item, loadout)
+                    val showSilhouette = activeTab == WardrobeTab.MY_COLLECTION && !isOwned
 
-                CollectibleItemRowCard(
-                    item = item,
-                    isOwned = isOwned,
-                    isEquipped = isEquipped,
-                    showSilhouette = showSilhouette,
-                    userCoins = uiState.creatureProgress.coins,
-                    onBuy = { onBuyItem(item) },
-                    onToggleEquip = { onToggleEquipItem(item) }
-                )
+                    CollectibleItemRowCard(
+                        item = item,
+                        isOwned = isOwned,
+                        isEquipped = isEquipped,
+                        showSilhouette = showSilhouette,
+                        userCoins = uiState.creatureProgress.coins,
+                        onBuy = { onBuyItem(item) },
+                        onToggleEquip = { onToggleEquipItem(item) }
+                    )
+                }
             }
         }
     }
@@ -493,28 +535,42 @@ private fun CollectibleItemRowCard(
 
             when {
                 isOwned -> {
+                    val equipInteraction = remember { MutableInteractionSource() }
                     if (isEquipped) {
                         OutlinedButton(
                             onClick = onToggleEquip,
                             enabled = item.category != ItemCategory.BACKGROUND,
+                            interactionSource = equipInteraction,
                             shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.height(42.dp)
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .pressScale(equipInteraction, enabled = item.category != ItemCategory.BACKGROUND)
                         ) {
                             Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = if (item.category == ItemCategory.BACKGROUND) "فعال" else "درآوردن",
-                                style = MaterialTheme.typography.labelMedium
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1
                             )
                         }
                     } else {
                         Button(
                             onClick = onToggleEquip,
+                            interactionSource = equipInteraction,
                             colors = ButtonDefaults.buttonColors(containerColor = EmeraldSage),
                             shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.height(42.dp)
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .pressScale(equipInteraction)
                         ) {
-                            Text("پوشیدن", style = MaterialTheme.typography.labelMedium)
+                            Text(
+                                text = "پوشیدن",
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1
+                            )
                         }
                     }
                 }
@@ -527,28 +583,35 @@ private fun CollectibleItemRowCard(
                             text = "قفل دستاورد",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
                         )
                     }
                 }
                 else -> {
                     val canAfford = userCoins >= item.priceCoins
+                    val buyInteraction = remember { MutableInteractionSource() }
                     Button(
                         onClick = onBuy,
                         enabled = canAfford,
+                        interactionSource = buyInteraction,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = SaffronGold,
                             contentColor = Color(0xFF1A1204)
                         ),
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.height(42.dp)
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .pressScale(buyInteraction, enabled = canAfford)
                     ) {
                         CoinBadgeIcon(modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = item.priceCoins.toPersianDigits(),
                             style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
                         )
                     }
                 }

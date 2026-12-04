@@ -2,8 +2,10 @@ package com.example.ui
 
 import android.app.Application
 import android.content.Context
+import android.graphics.BitmapFactory
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.R
 import com.example.data.FlashcardRepository
 import com.example.data.local.BuyItemOutcome
 import com.example.data.local.FlashcardEntity
@@ -35,16 +37,20 @@ import com.example.notifications.NotificationHelper
 import com.example.notifications.ReminderScheduler
 import com.example.ui.components.GeeAnimationCue
 import com.example.util.currentLocalEpochDay
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -215,11 +221,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _shopReactionText = MutableStateFlow<String?>(null)
     private val _cheekyReactionBanner = MutableStateFlow<CheekyReactionBannerEvent?>(null)
 
+    private val _errorMessage = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val errorMessage: SharedFlow<String> = _errorMessage.asSharedFlow()
+
     private var lastShopQuote: String? = null
     private var inMemoryCheekyState: CheekyTrackerState? = null
     private val inMemoryLineDecks: MutableMap<String, LinePoolState> = mutableMapOf()
     private val reviewPersistMutex = Mutex()
     private var cheekyAutoDismissJob: Job? = null
+    private var tutorialStarTransitionJob: Job? = null
+    @Volatile
+    private var tutorialStarTransitionInProgress: Boolean = false
     private var isForeground: Boolean = true
 
     private val navSubFlow = combine(
@@ -288,57 +300,83 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         rewardPreferences = RewardPreferences(application)
 
         NotificationHelper.ensureChannel(application)
+        FeedbackManager.preload()
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                BitmapFactory.decodeResource(
+                    application.resources,
+                    R.drawable.img_study_complete_1796052247863,
+                    BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                )
+            }
+        }
         viewModelScope.launch {
-            val settings = reminderPreferences.getSettings()
-            val rewardState = rewardPreferences.getRewardState()
-            if (inMemoryCheekyState == null) {
-                inMemoryCheekyState = rewardState.cheekyTrackerState
-            }
-            rewardState.linePoolDecks.forEach { (key, deck) ->
-                if (key !in inMemoryLineDecks) {
-                    inMemoryLineDecks[key] = deck
+            var settings = ReminderSettings()
+            var isBrandNewUser = false
+            var tutorialActive = false
+            var activeSpecies: CreatureSpecies? = initialCachedSpecies
+            var hasHatched = initialCachedHatched
+            var welcomeBackGiftCoins = 0
+
+            try {
+                settings = reminderPreferences.getSettings()
+                val rewardState = rewardPreferences.getRewardState()
+                if (inMemoryCheekyState == null) {
+                    inMemoryCheekyState = rewardState.cheekyTrackerState
                 }
-            }
-            val activeSpecies = rewardState.chosenSpecies
-            val hasHatched = RewardEngine.stageForStars(rewardState.totalStars).stage >= 2
-            val currentStage = RewardEngine.stageForStars(rewardState.totalStars).stage
-            if (activeSpecies != null) {
-                cacheSpeciesState(application, activeSpecies, hasHatched, currentStage)
-            }
-
-            FeedbackManager.playSplashSound(
-                species = if (hasHatched) activeSpecies else null,
-                enabled = settings.soundEnabled
-            )
-            if (settings.enabled) {
-                ReminderScheduler.scheduleDailyReminder(application, settings.hour, settings.minute)
-                ReminderScheduler.syncNextDueAlarmFromDatabase(application)
-            }
-            val openResult = rewardPreferences.recordAppOpen(currentLocalEpochDay())
-            val tutorial = rewardState.tutorialState
-            val isBrandNewUser = !rewardState.hasSeenIntroStory &&
-                activeSpecies == null &&
-                !tutorial.completed &&
-                !tutorial.skipped &&
-                !tutorial.isActive
-
-            if (tutorial.isActive) {
-                val recoveredStep = when {
-                    tutorial.currentStep == TutorialStep.CHOOSE_EGG && activeSpecies != null ->
-                        TutorialStep.CREATE_CARD
-                    tutorial.currentStep in listOf(
-                        TutorialStep.RATING_HARD,
-                        TutorialStep.RATING_MEDIUM,
-                        TutorialStep.RATING_EASY,
-                        TutorialStep.RATING_TRY
-                    ) -> {
-                        if (repository.getDueCountNow() > 0) TutorialStep.FIRST_REVIEW else TutorialStep.CREATE_CARD
+                rewardState.linePoolDecks.forEach { (key, deck) ->
+                    if (key !in inMemoryLineDecks) {
+                        inMemoryLineDecks[key] = deck
                     }
-                    else -> tutorial.currentStep
                 }
-                if (recoveredStep != tutorial.currentStep) {
-                    rewardPreferences.setTutorialProgress(active = true, step = recoveredStep)
+                activeSpecies = rewardState.chosenSpecies
+                hasHatched = RewardEngine.stageForStars(rewardState.totalStars).stage >= 2
+                val currentStage = RewardEngine.stageForStars(rewardState.totalStars).stage
+                activeSpecies?.let { species ->
+                    cacheSpeciesState(application, species, hasHatched, currentStage)
                 }
+
+                FeedbackManager.playSplashSound(
+                    species = if (hasHatched) activeSpecies else null,
+                    enabled = settings.soundEnabled
+                )
+                if (settings.enabled) {
+                    ReminderScheduler.scheduleDailyReminder(application, settings.hour, settings.minute)
+                    ReminderScheduler.syncNextDueAlarmFromDatabase(application)
+                }
+                val openResult = rewardPreferences.recordAppOpen(currentLocalEpochDay())
+                welcomeBackGiftCoins = openResult.welcomeBackGiftCoins
+                val tutorial = rewardState.tutorialState
+                tutorialActive = tutorial.isActive
+                isBrandNewUser = !rewardState.hasSeenIntroStory &&
+                    activeSpecies == null &&
+                    !tutorial.completed &&
+                    !tutorial.skipped &&
+                    !tutorial.isActive
+
+                if (tutorial.isActive) {
+                    val recoveredStep = when {
+                        tutorial.currentStep == TutorialStep.CHOOSE_EGG && activeSpecies != null ->
+                            TutorialStep.CREATE_CARD
+                        tutorial.currentStep in listOf(
+                            TutorialStep.FIRST_REVIEW,
+                            TutorialStep.RATING_HARD,
+                            TutorialStep.RATING_MEDIUM,
+                            TutorialStep.RATING_EASY,
+                            TutorialStep.RATING_TRY
+                        ) -> {
+                            if (repository.getDueCountNow() > 0) TutorialStep.FIRST_REVIEW else TutorialStep.CREATE_CARD
+                        }
+                        else -> tutorial.currentStep
+                    }
+                    if (recoveredStep != tutorial.currentStep) {
+                        rewardPreferences.setTutorialProgress(active = true, step = recoveredStep)
+                    }
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                _errorMessage.tryEmit("مشکلی در بارگذاری اطلاعات پیش آمد؛ برنامه با حالت امن باز شد.")
             }
 
             delay(1850L)
@@ -347,18 +385,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _showIntroStory.value = true
                 FeedbackManager.playEggHeartbeatSound(null, settings.soundEnabled)
                 FeedbackManager.vibrateLight(application, settings.vibrationEnabled)
-            } else if (tutorial.isActive) {
+            } else if (tutorialActive) {
                 FeedbackManager.playLibrarianStepSound(settings.soundEnabled)
             }
             syncBackgroundMusic(settings)
 
-            if (activeSpecies != null && openResult.welcomeBackGiftCoins > 0) {
+            if (activeSpecies != null && welcomeBackGiftCoins > 0) {
                 if (hasHatched) {
                     FeedbackManager.playCreatureHappyChirp(activeSpecies, settings.soundEnabled)
                 } else {
                     FeedbackManager.playEggHeartbeatSound(activeSpecies, settings.soundEnabled)
                 }
-                _welcomeBackGiftCoins.value = openResult.welcomeBackGiftCoins
+                _welcomeBackGiftCoins.value = welcomeBackGiftCoins
             }
         }
 
@@ -581,12 +619,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _homeCue.value = GeeAnimationCue.HEARTBEAT
         _homeCueTriggerId.value = System.nanoTime()
         viewModelScope.launch {
-            rewardPreferences.chooseEggSpecies(species)
-            if (inEggTutorial) {
-                rewardPreferences.setTutorialProgress(active = true, step = TutorialStep.CREATE_CARD)
-                FeedbackManager.playLibrarianStepSound(settings.soundEnabled)
+            try {
+                rewardPreferences.chooseEggSpecies(species)
+                if (inEggTutorial) {
+                    rewardPreferences.setTutorialProgress(active = true, step = TutorialStep.CREATE_CARD)
+                    delay(240L)
+                    FeedbackManager.playLibrarianStepSound(settings.soundEnabled)
+                }
+                syncBackgroundMusic(settings)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                _errorMessage.tryEmit("خطا در ثبت انتخاب تخم؛ لطفاً دوباره امتحان کن.")
             }
-            syncBackgroundMusic(settings)
         }
     }
 
@@ -707,6 +752,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun rateCurrentCard(rating: ReviewRating) {
+        if (tutorialStarTransitionInProgress) return
         val session = _reviewSession.value ?: return
         val card = session.currentCard ?: return
         val appContext = getApplication<Application>()
@@ -723,6 +769,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         var updatedPoolState: LinePoolState? = null
 
         if (isTutorialReview) {
+            tutorialStarTransitionInProgress = true
             FeedbackManager.vibrateEatStar(appContext, settings.vibrationEnabled)
             FeedbackManager.playEatStarSound(species, settings.soundEnabled)
             cheekyAutoDismissJob?.cancel()
@@ -785,92 +832,133 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             rating = rating
         )
 
-        viewModelScope.launch {
-            val rewardResult = reviewPersistMutex.withLock {
-                repository.submitReview(card, rating)
-                val now = System.currentTimeMillis()
-                val res = rewardPreferences.recordReview(
-                    rating = rating,
-                    todayEpochDay = currentLocalEpochDay(now),
-                    updatedCheekyState = updatedCheekyState,
-                    updatedPoolKey = updatedPoolKey,
-                    updatedPoolState = updatedPoolState,
-                    isTutorialReview = isTutorialReview
-                )
-                _nowMillis.value = now
-                res
-            }
-            if (species != null) {
-                cacheSpeciesState(
-                    appContext,
-                    species,
-                    hasHatched = rewardResult.newStage.stage >= 2,
-                    stage = rewardResult.newStage.stage
-                )
-            }
-            _customHomeBubble.value = null
-
-            if (rewardResult.streakEncouragementPersian != null && !isTutorialReview) {
-                _streakEncouragement.value = rewardResult.streakEncouragementPersian
-            }
-
-            if (settings.enabled) {
-                ReminderScheduler.syncNextDueAlarmFromDatabase(appContext)
-            }
-
-            if (isTutorialReview) {
-                // Let user watch the memory star fly into the egg before stepping back to Home
-                delay(760L)
-                _lastStarFeed.value = null
-                _reviewSession.value = null
-                _selectedTab.value = MainTab.BOX
-                rewardPreferences.setTutorialProgress(active = true, step = TutorialStep.STARS_AND_COINS)
-                FeedbackManager.playLibrarianStepSound(settings.soundEnabled)
-                syncBackgroundMusic(settings)
-            } else if (rewardResult.evolved) {
-                delay(320L)
-                _pendingEvolution.value = EvolutionDialogState(
-                    newStage = rewardResult.newStage,
-                    hatched = rewardResult.hatched
-                )
-                if (rewardResult.hatched) {
-                    FeedbackManager.playHatchSound(species, settings.soundEnabled)
-                } else {
-                    FeedbackManager.playLevelUpSound(settings.soundEnabled)
+        val persistJob = viewModelScope.launch {
+            try {
+                val rewardResult = reviewPersistMutex.withLock {
+                    repository.submitReview(card, rating)
+                    val now = System.currentTimeMillis()
+                    val res = rewardPreferences.recordReview(
+                        rating = rating,
+                        todayEpochDay = currentLocalEpochDay(now),
+                        updatedCheekyState = updatedCheekyState,
+                        updatedPoolKey = updatedPoolKey,
+                        updatedPoolState = updatedPoolState,
+                        isTutorialReview = isTutorialReview
+                    )
+                    _nowMillis.value = now
+                    res
                 }
-                FeedbackManager.vibrateLevelUpCelebration(appContext, settings.vibrationEnabled)
-            } else if (rewardResult.newlyUnlockedAchievements.isNotEmpty()) {
-                delay(280L)
-                _pendingAchievement.value = rewardResult.newlyUnlockedAchievements.first()
-                FeedbackManager.playLevelUpSound(settings.soundEnabled)
-                FeedbackManager.vibrateLevelUpCelebration(appContext, settings.vibrationEnabled)
-            } else if (isDone) {
-                delay(260L)
-                FeedbackManager.playSuccessSound(settings.soundEnabled)
+                if (species != null) {
+                    cacheSpeciesState(
+                        appContext,
+                        species,
+                        hasHatched = rewardResult.newStage.stage >= 2,
+                        stage = rewardResult.newStage.stage
+                    )
+                }
+                _customHomeBubble.value = null
+
+                if (rewardResult.streakEncouragementPersian != null && !isTutorialReview) {
+                    _streakEncouragement.value = rewardResult.streakEncouragementPersian
+                }
+
+                if (settings.enabled) {
+                    ReminderScheduler.syncNextDueAlarmFromDatabase(appContext)
+                }
+
+                if (isTutorialReview) {
+                    // Let user watch the memory star fly into the egg before stepping back to Home
+                    delay(760L)
+                    _lastStarFeed.value = null
+                    _reviewSession.value = null
+                    _selectedTab.value = MainTab.BOX
+                    rewardPreferences.setTutorialProgress(active = true, step = TutorialStep.STARS_AND_COINS)
+                    FeedbackManager.playLibrarianStepSound(settings.soundEnabled)
+                    syncBackgroundMusic(settings)
+                } else if (rewardResult.evolved) {
+                    delay(380L)
+                    _pendingEvolution.value = EvolutionDialogState(
+                        newStage = rewardResult.newStage,
+                        hatched = rewardResult.hatched
+                    )
+                    if (rewardResult.hatched) {
+                        FeedbackManager.playHatchSound(species, settings.soundEnabled)
+                    } else {
+                        FeedbackManager.playLevelUpSound(settings.soundEnabled)
+                    }
+                    FeedbackManager.vibrateLevelUpCelebration(appContext, settings.vibrationEnabled)
+                } else if (rewardResult.newlyUnlockedAchievements.isNotEmpty()) {
+                    delay(380L)
+                    _pendingAchievement.value = rewardResult.newlyUnlockedAchievements.first()
+                    FeedbackManager.playLevelUpSound(settings.soundEnabled)
+                    FeedbackManager.vibrateLevelUpCelebration(appContext, settings.vibrationEnabled)
+                } else if (isDone) {
+                    delay(440L)
+                    FeedbackManager.playSuccessSound(settings.soundEnabled)
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                _errorMessage.tryEmit("خطا در ثبت نتیجه مرور؛ لطفاً دوباره امتحان کن.")
+            } finally {
+                if (isTutorialReview) {
+                    tutorialStarTransitionInProgress = false
+                }
             }
         }
+        if (isTutorialReview) {
+            tutorialStarTransitionJob = persistJob
+        }
 
-        _reviewSession.value = session.copy(
-            currentIndex = nextIndex,
-            isAnswerRevealed = false,
-            questionShownAtMillis = System.currentTimeMillis(),
-            revealDurationMs = Long.MAX_VALUE,
-            reviewedCount = session.reviewedCount + 1,
-            hardCount = session.hardCount + if (rating == ReviewRating.HARD) 1 else 0,
-            mediumCount = session.mediumCount + if (rating == ReviewRating.MEDIUM) 1 else 0,
-            easyCount = session.easyCount + if (rating == ReviewRating.EASY) 1 else 0,
-            starsEarnedInSession = session.starsEarnedInSession + earnedStars,
-            isCompleted = isDone
-        )
+        if (!isTutorialReview) {
+            _reviewSession.value = session.copy(
+                currentIndex = nextIndex,
+                isAnswerRevealed = false,
+                questionShownAtMillis = System.currentTimeMillis(),
+                revealDurationMs = Long.MAX_VALUE,
+                reviewedCount = session.reviewedCount + 1,
+                hardCount = session.hardCount + if (rating == ReviewRating.HARD) 1 else 0,
+                mediumCount = session.mediumCount + if (rating == ReviewRating.MEDIUM) 1 else 0,
+                easyCount = session.easyCount + if (rating == ReviewRating.EASY) 1 else 0,
+                starsEarnedInSession = session.starsEarnedInSession + earnedStars,
+                isCompleted = isDone
+            )
+        }
     }
 
     fun closeReviewSession() {
         triggerButtonHaptic()
         refreshNow()
+        tutorialStarTransitionJob?.cancel()
+        tutorialStarTransitionJob = null
+        tutorialStarTransitionInProgress = false
         cheekyAutoDismissJob?.cancel()
         _cheekyReactionBanner.value = null
         _lastStarFeed.value = null
         _reviewSession.value = null
+
+        viewModelScope.launch {
+            runCatching {
+                val tutorial = rewardPreferences.getRewardState().tutorialState
+                if (tutorial.isActive && tutorial.currentStep in listOf(
+                        TutorialStep.FIRST_REVIEW,
+                        TutorialStep.RATING_HARD,
+                        TutorialStep.RATING_MEDIUM,
+                        TutorialStep.RATING_EASY,
+                        TutorialStep.RATING_TRY
+                    )
+                ) {
+                    val recoveredStep = if (repository.getDueCountNow() > 0) {
+                        TutorialStep.FIRST_REVIEW
+                    } else {
+                        TutorialStep.CREATE_CARD
+                    }
+                    if (recoveredStep != tutorial.currentStep) {
+                        rewardPreferences.setTutorialProgress(active = true, step = recoveredStep)
+                    }
+                }
+            }
+        }
         syncBackgroundMusic()
     }
 
@@ -880,28 +968,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val settings = state.reminderSettings
         val species = state.chosenSpecies ?: CreatureSpecies.SPARK
         viewModelScope.launch {
-            when (rewardPreferences.buyItem(item)) {
-                BuyItemOutcome.SUCCESS -> {
-                    FeedbackManager.playBuyItemSound(settings.soundEnabled)
-                    FeedbackManager.vibrateLight(appContext, settings.vibrationEnabled)
-                    val quote = StoryCatalog.pickRandomLine(
-                        StoryCatalog.voiceFor(species).shoppingLines,
-                        lastShopQuote
-                    )
-                    lastShopQuote = quote
-                    _shopReactionText.value = quote
-                    onMessage("«${item.namePersian}» خریداری و آماده شد!")
+            try {
+                when (rewardPreferences.buyItem(item)) {
+                    BuyItemOutcome.SUCCESS -> {
+                        FeedbackManager.playBuyItemSound(settings.soundEnabled)
+                        FeedbackManager.vibrateLight(appContext, settings.vibrationEnabled)
+                        val quote = StoryCatalog.pickRandomLine(
+                            StoryCatalog.voiceFor(species).shoppingLines,
+                            lastShopQuote
+                        )
+                        lastShopQuote = quote
+                        _shopReactionText.value = quote
+                        onMessage("«${item.namePersian}» خریداری و آماده شد!")
+                    }
+                    BuyItemOutcome.NOT_ENOUGH_COINS -> {
+                        FeedbackManager.vibrateLight(appContext, settings.vibrationEnabled)
+                        onMessage("سکه کافی نداری! با مرور کارت‌های بیشتر سکه جمع کن.")
+                    }
+                    BuyItemOutcome.ALREADY_OWNED -> {
+                        rewardPreferences.toggleOrEquipItem(item)
+                    }
+                    BuyItemOutcome.ACHIEVEMENT_LOCKED -> {
+                        onMessage("این آیتم با تکمیل دستاورد ویژه باز می‌شود!")
+                    }
                 }
-                BuyItemOutcome.NOT_ENOUGH_COINS -> {
-                    FeedbackManager.vibrateLight(appContext, settings.vibrationEnabled)
-                    onMessage("سکه کافی نداری! با مرور کارت‌های بیشتر سکه جمع کن.")
-                }
-                BuyItemOutcome.ALREADY_OWNED -> {
-                    rewardPreferences.toggleOrEquipItem(item)
-                }
-                BuyItemOutcome.ACHIEVEMENT_LOCKED -> {
-                    onMessage("این آیتم با تکمیل دستاورد ویژه باز می‌شود!")
-                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                onMessage("مشکلی در خرید یا ذخیره آیتم پیش آمد؛ لطفاً دوباره امتحان کن.")
             }
         }
     }
@@ -909,7 +1003,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleEquipItem(item: CollectibleItem) {
         triggerButtonHaptic()
         viewModelScope.launch {
-            rewardPreferences.toggleOrEquipItem(item)
+            try {
+                rewardPreferences.toggleOrEquipItem(item)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                _errorMessage.tryEmit("مشکلی در تغییر پوشش پیش آمد؛ لطفاً دوباره امتحان کن.")
+            }
         }
     }
 
@@ -923,11 +1023,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val inCreateTutorial = state.tutorialState.isActive &&
             state.tutorialState.currentStep == TutorialStep.CREATE_CARD
         viewModelScope.launch {
-            repository.addFlashcard(question, answer)
-            _nowMillis.value = System.currentTimeMillis()
-            if (inCreateTutorial) {
-                rewardPreferences.setTutorialProgress(active = true, step = TutorialStep.FIRST_REVIEW)
-                FeedbackManager.playLibrarianStepSound(state.reminderSettings.soundEnabled)
+            try {
+                repository.addFlashcard(question, answer)
+                _nowMillis.value = System.currentTimeMillis()
+                if (state.reminderSettings.enabled) {
+                    ReminderScheduler.syncNextDueAlarmFromDatabase(getApplication())
+                }
+                if (inCreateTutorial) {
+                    rewardPreferences.setTutorialProgress(active = true, step = TutorialStep.FIRST_REVIEW)
+                    FeedbackManager.playLibrarianStepSound(state.reminderSettings.soundEnabled)
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                _errorMessage.tryEmit("مشکلی در ذخیره کارت پیش آمد؛ لطفاً دوباره امتحان کن.")
             }
         }
     }
@@ -938,13 +1047,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val inCreateTutorial = state.tutorialState.isActive &&
             state.tutorialState.currentStep == TutorialStep.CREATE_CARD
         viewModelScope.launch {
-            TutorialCatalog.SAMPLE_CARDS.forEach { sample ->
-                repository.addFlashcard(sample.question, sample.answer)
-            }
-            _nowMillis.value = System.currentTimeMillis()
-            if (inCreateTutorial) {
-                rewardPreferences.setTutorialProgress(active = true, step = TutorialStep.FIRST_REVIEW)
-                FeedbackManager.playLibrarianStepSound(state.reminderSettings.soundEnabled)
+            try {
+                TutorialCatalog.SAMPLE_CARDS.forEach { sample ->
+                    repository.addFlashcard(sample.question, sample.answer)
+                }
+                _nowMillis.value = System.currentTimeMillis()
+                if (state.reminderSettings.enabled) {
+                    ReminderScheduler.syncNextDueAlarmFromDatabase(getApplication())
+                }
+                if (inCreateTutorial) {
+                    rewardPreferences.setTutorialProgress(active = true, step = TutorialStep.FIRST_REVIEW)
+                    FeedbackManager.playLibrarianStepSound(state.reminderSettings.soundEnabled)
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                _errorMessage.tryEmit("مشکلی در افزودن کارت‌های نمونه پیش آمد؛ لطفاً دوباره امتحان کن.")
             }
         }
     }
@@ -1135,7 +1253,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun updateFlashcard(card: FlashcardEntity, question: String, answer: String) {
         triggerButtonHaptic()
         viewModelScope.launch {
-            repository.updateFlashcardContent(card, question, answer)
+            try {
+                repository.updateFlashcardContent(card, question, answer)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                _errorMessage.tryEmit("خطا در ویرایش کارت؛ لطفاً دوباره امتحان کن.")
+            }
         }
     }
 
@@ -1143,9 +1267,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         triggerButtonHaptic()
         val appContext = getApplication<Application>()
         viewModelScope.launch {
-            repository.deleteFlashcard(id)
-            if (uiState.value.reminderSettings.enabled) {
-                ReminderScheduler.syncNextDueAlarmFromDatabase(appContext)
+            try {
+                repository.deleteFlashcard(id)
+                if (uiState.value.reminderSettings.enabled) {
+                    ReminderScheduler.syncNextDueAlarmFromDatabase(appContext)
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                _errorMessage.tryEmit("خطا در حذف کارت؛ لطفاً دوباره امتحان کن.")
             }
         }
     }
@@ -1161,9 +1291,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 FeedbackManager.playCreatureHappyChirp(species, enabled = true)
             }
+        } else {
+            FeedbackManager.stopAllSfx()
         }
         viewModelScope.launch {
-            reminderPreferences.setSoundEnabled(enabled)
+            runCatching { reminderPreferences.setSoundEnabled(enabled) }
         }
     }
 
@@ -1173,15 +1305,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             FeedbackManager.vibrateLight(appContext, enabled = true)
         }
         viewModelScope.launch {
-            reminderPreferences.setVibrationEnabled(enabled)
+            runCatching { reminderPreferences.setVibrationEnabled(enabled) }
         }
     }
 
     fun setBgMusicEnabled(enabled: Boolean) {
         triggerButtonHaptic()
         viewModelScope.launch {
-            reminderPreferences.setBgMusicEnabled(enabled)
-            syncBackgroundMusic(uiState.value.reminderSettings.copy(bgMusicEnabled = enabled))
+            runCatching {
+                reminderPreferences.setBgMusicEnabled(enabled)
+                syncBackgroundMusic(uiState.value.reminderSettings.copy(bgMusicEnabled = enabled))
+            }
         }
     }
 
@@ -1192,7 +1326,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _cheekyReactionBanner.value = null
         }
         viewModelScope.launch {
-            reminderPreferences.setTeasingEnabled(enabled)
+            runCatching { reminderPreferences.setTeasingEnabled(enabled) }
         }
     }
 
@@ -1200,13 +1334,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         triggerButtonHaptic()
         val context = getApplication<Application>()
         viewModelScope.launch {
-            reminderPreferences.saveSettings(enabled, hour, minute)
-            if (enabled) {
-                ReminderScheduler.scheduleDailyReminder(context, hour, minute)
-                ReminderScheduler.syncNextDueAlarmFromDatabase(context)
-            } else {
-                ReminderScheduler.cancelDailyReminder(context)
-                ReminderScheduler.scheduleNextDueAlarm(context, null)
+            try {
+                reminderPreferences.saveSettings(enabled, hour, minute)
+                if (enabled) {
+                    ReminderScheduler.scheduleDailyReminder(context, hour, minute)
+                    ReminderScheduler.syncNextDueAlarmFromDatabase(context)
+                } else {
+                    ReminderScheduler.cancelDailyReminder(context)
+                    ReminderScheduler.scheduleNextDueAlarm(context, null)
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                _errorMessage.tryEmit("مشکلی در ذخیره تنظیمات یادآور پیش آمد؛ لطفاً دوباره امتحان کن.")
             }
         }
     }
@@ -1214,19 +1354,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun sendTestNotification() {
         triggerButtonHaptic()
         val context = getApplication<Application>()
+        if (!NotificationHelper.hasNotificationPermission(context)) {
+            _errorMessage.tryEmit("دسترسی اعلان هنوز فعال نیست؛ لطفاً اعلان‌ها را در تنظیمات گوشی اجازه بده.")
+            return
+        }
         val state = uiState.value
         val settings = state.reminderSettings
         viewModelScope.launch {
-            val dueCount = repository.getDueCountNow()
-            NotificationHelper.showReviewReminder(
-                context = context,
-                dueCount = dueCount,
-                species = state.chosenSpecies,
-                creatureName = state.creatureName,
-                hasHatched = state.creatureProgress.currentStage.stage >= 2,
-                isTest = true,
-                vibrationEnabled = settings.vibrationEnabled
-            )
+            try {
+                val dueCount = repository.getDueCountNow()
+                NotificationHelper.showReviewReminder(
+                    context = context,
+                    dueCount = dueCount,
+                    species = state.chosenSpecies,
+                    creatureName = state.creatureName,
+                    hasHatched = state.creatureProgress.currentStage.stage >= 2,
+                    isTest = true,
+                    vibrationEnabled = settings.vibrationEnabled
+                )
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                _errorMessage.tryEmit("مشکلی در ارسال اعلان آزمایشی پیش آمد.")
+            }
         }
     }
 }

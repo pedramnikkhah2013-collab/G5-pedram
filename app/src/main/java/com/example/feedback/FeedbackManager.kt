@@ -12,8 +12,12 @@ import com.example.domain.CreatureSpecies
 import com.example.domain.ReviewRating
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArraySet
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
@@ -25,6 +29,18 @@ object FeedbackManager {
     private val bgMusicLock = Any()
     private var bgTrack: AudioTrack? = null
     private var bgLoopRunning = false
+    @Volatile
+    private var desiredBgMusicActive = false
+    @Volatile
+    private var cachedBgMusicPcm: ShortArray? = null
+
+    private val pcmCache = ConcurrentHashMap<List<Note>, ShortArray>()
+    private val activeSfxTracks = CopyOnWriteArraySet<AudioTrack>()
+    private val activeSfxLock = Any()
+    private var lastBlipTimeMs: Long = 0L
+    private var activeBlipJob: Job? = null
+    @Volatile
+    private var isPreloaded = false
 
     private data class Note(
         val freqHz: Double,
@@ -80,6 +96,82 @@ object FeedbackManager {
         Note(freqHz = 1046.50, startMs = 240, durationMs = 145, amplitude = 0.21),
         Note(freqHz = 1318.51, startMs = 340, durationMs = 260, amplitude = 0.20)
     )
+
+    private val librarianStepNotes = listOf(
+        Note(freqHz = 587.33, startMs = 0, durationMs = 75, amplitude = 0.13, harmonicWeight = 0.08),
+        Note(freqHz = 783.99, startMs = 68, durationMs = 110, amplitude = 0.14, harmonicWeight = 0.06)
+    )
+
+    private val librarianNudgeNotes = listOf(
+        Note(freqHz = 440.00, startMs = 0, durationMs = 55, amplitude = 0.11, slideEndHz = 523.25, harmonicWeight = 0.05)
+    )
+
+    private val tutorialCelebrationNotes = listOf(
+        Note(freqHz = 523.25, startMs = 0, durationMs = 95, amplitude = 0.16, harmonicWeight = 0.12),
+        Note(freqHz = 659.25, startMs = 75, durationMs = 95, amplitude = 0.17, harmonicWeight = 0.12),
+        Note(freqHz = 783.99, startMs = 150, durationMs = 105, amplitude = 0.18, harmonicWeight = 0.12),
+        Note(freqHz = 1046.50, startMs = 230, durationMs = 135, amplitude = 0.20, harmonicWeight = 0.14),
+        Note(freqHz = 1318.51, startMs = 330, durationMs = 240, amplitude = 0.19, harmonicWeight = 0.14)
+    )
+
+    private val typeBlipNotesPool = listOf(640.0, 710.0, 680.0, 750.0).map { base ->
+        listOf(
+            Note(
+                freqHz = base,
+                startMs = 0,
+                durationMs = 24,
+                amplitude = 0.048,
+                slideEndHz = base * 1.12,
+                harmonicWeight = 0.04
+            )
+        )
+    }
+
+    fun preload() {
+        if (isPreloaded) return
+        isPreloaded = true
+        audioScope.launch {
+            runCatching {
+                listOf(
+                    splashNotes,
+                    flipNotes,
+                    hardNotes,
+                    mediumNotes,
+                    easyNotes,
+                    buyItemNotes,
+                    successNotes,
+                    levelUpNotes,
+                    librarianStepNotes,
+                    librarianNudgeNotes,
+                    tutorialCelebrationNotes
+                ).forEach { notes ->
+                    pcmCache.getOrPut(notes) { synthesizeChimePcm(notes) }
+                }
+                typeBlipNotesPool.forEach { notes ->
+                    pcmCache.getOrPut(notes) { synthesizeChimePcm(notes) }
+                }
+                if (cachedBgMusicPcm == null) {
+                    cachedBgMusicPcm = synthesizeGentleMusicLoopPcm()
+                }
+            }
+        }
+    }
+
+    fun stopAllSfx() {
+        synchronized(activeSfxLock) {
+            activeBlipJob?.cancel()
+            activeBlipJob = null
+        }
+        activeSfxTracks.toList().forEach { track ->
+            runCatching {
+                track.pause()
+                track.flush()
+                track.stop()
+                track.release()
+            }
+            activeSfxTracks.remove(track)
+        }
+    }
 
     fun playSplashSound(species: CreatureSpecies?, enabled: Boolean) {
         if (!enabled) return
@@ -350,65 +442,42 @@ object FeedbackManager {
 
     fun playLibrarianStepSound(enabled: Boolean) {
         if (!enabled) return
-        playNotesAsync(
-            listOf(
-                Note(freqHz = 587.33, startMs = 0, durationMs = 75, amplitude = 0.13, harmonicWeight = 0.08),
-                Note(freqHz = 783.99, startMs = 68, durationMs = 110, amplitude = 0.14, harmonicWeight = 0.06)
-            )
-        )
+        playNotesAsync(librarianStepNotes)
     }
 
     fun playLibrarianNudgeSound(enabled: Boolean) {
         if (!enabled) return
-        playNotesAsync(
-            listOf(
-                Note(freqHz = 440.00, startMs = 0, durationMs = 55, amplitude = 0.11, slideEndHz = 523.25, harmonicWeight = 0.05)
-            )
-        )
+        playNotesAsync(librarianNudgeNotes)
     }
 
     fun playTutorialCelebrationSound(enabled: Boolean) {
         if (!enabled) return
-        playNotesAsync(
-            listOf(
-                Note(freqHz = 523.25, startMs = 0, durationMs = 95, amplitude = 0.16, harmonicWeight = 0.12),
-                Note(freqHz = 659.25, startMs = 75, durationMs = 95, amplitude = 0.17, harmonicWeight = 0.12),
-                Note(freqHz = 783.99, startMs = 150, durationMs = 105, amplitude = 0.18, harmonicWeight = 0.12),
-                Note(freqHz = 1046.50, startMs = 230, durationMs = 135, amplitude = 0.20, harmonicWeight = 0.14),
-                Note(freqHz = 1318.51, startMs = 330, durationMs = 240, amplitude = 0.19, harmonicWeight = 0.14)
-            )
-        )
+        playNotesAsync(tutorialCelebrationNotes)
     }
 
     /** Soft animal-crossing-style typewriter blip for the Librarian's speech bubble */
     fun playLibrarianTypeBlipSound(tickIndex: Int, enabled: Boolean) {
         if (!enabled) return
-        val base = when (tickIndex % 4) {
-            0 -> 640.0
-            1 -> 710.0
-            2 -> 680.0
-            else -> 750.0
+        val nowMs = System.currentTimeMillis()
+        synchronized(activeSfxLock) {
+            if (nowMs - lastBlipTimeMs < 72L) return
+            lastBlipTimeMs = nowMs
+            val notes = typeBlipNotesPool[tickIndex.mod(typeBlipNotesPool.size)]
+            activeBlipJob?.cancel()
+            activeBlipJob = playNotesAsync(notes)
         }
-        playNotesAsync(
-            listOf(
-                Note(
-                    freqHz = base,
-                    startMs = 0,
-                    durationMs = 24,
-                    amplitude = 0.055,
-                    slideEndHz = base * 1.12,
-                    harmonicWeight = 0.04
-                )
-            )
-        )
     }
 
     fun setBackgroundMusicActive(shouldPlay: Boolean) {
+        desiredBgMusicActive = shouldPlay
         audioScope.launch {
             synchronized(bgMusicLock) {
-                if (shouldPlay && !bgLoopRunning) {
+                val targetPlay = desiredBgMusicActive
+                if (targetPlay && !bgLoopRunning) {
                     runCatching {
-                        val pcm = synthesizeGentleMusicLoopPcm()
+                        val pcm = cachedBgMusicPcm ?: synthesizeGentleMusicLoopPcm().also {
+                            cachedBgMusicPcm = it
+                        }
                         val bufferBytes = pcm.size * 2
                         val attributes = AudioAttributes.Builder()
                             .setUsage(AudioAttributes.USAGE_GAME)
@@ -433,7 +502,7 @@ object FeedbackManager {
                         bgTrack = track
                         bgLoopRunning = true
                     }
-                } else if (!shouldPlay && bgLoopRunning) {
+                } else if (!targetPlay && bgLoopRunning) {
                     runCatching {
                         bgTrack?.pause()
                         bgTrack?.flush()
@@ -452,13 +521,16 @@ object FeedbackManager {
         val vibrator = getVibrator(context) ?: return
         if (!vibrator.hasVibrator()) return
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            vibrator.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK))
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            vibrator.vibrate(VibrationEffect.createOneShot(16L, 70))
-        } else {
-            @Suppress("DEPRECATION")
-            vibrator.vibrate(16L)
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                vibrator.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK))
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val amp = if (vibrator.hasAmplitudeControl()) 65 else VibrationEffect.DEFAULT_AMPLITUDE
+                vibrator.vibrate(VibrationEffect.createOneShot(14L, amp))
+            } else {
+                @Suppress("DEPRECATION")
+                vibrator.vibrate(14L)
+            }
         }
     }
 
@@ -470,25 +542,20 @@ object FeedbackManager {
 
         val (pattern, amplitudes) = when (species) {
             CreatureSpecies.SPARK ->
-                longArrayOf(0L, 28L, 65L, 38L, 60L, 24L) to intArrayOf(0, 120, 0, 150, 0, 95)
+                longArrayOf(0L, 26L, 62L, 34L, 58L, 22L) to intArrayOf(0, 105, 0, 130, 0, 85)
             CreatureSpecies.MOSS ->
-                longArrayOf(0L, 55L, 145L, 65L) to intArrayOf(0, 85, 0, 105)
+                longArrayOf(0L, 50L, 140L, 58L) to intArrayOf(0, 78, 0, 96)
             CreatureSpecies.WAVE ->
-                longArrayOf(0L, 42L, 85L, 55L, 80L, 35L) to intArrayOf(0, 75, 0, 110, 0, 75)
+                longArrayOf(0L, 38L, 82L, 50L, 76L, 32L) to intArrayOf(0, 70, 0, 98, 0, 70)
             CreatureSpecies.STAR ->
-                longArrayOf(0L, 22L, 65L, 22L, 65L, 38L) to intArrayOf(0, 90, 0, 110, 0, 135)
+                longArrayOf(0L, 20L, 62L, 20L, 62L, 34L) to intArrayOf(0, 82, 0, 100, 0, 120)
             CreatureSpecies.SHADOW ->
-                longArrayOf(0L, 45L, 165L, 35L) to intArrayOf(0, 100, 0, 75)
+                longArrayOf(0L, 42L, 160L, 32L) to intArrayOf(0, 92, 0, 70)
             null ->
-                longArrayOf(0L, 38L, 100L, 52L) to intArrayOf(0, 90, 0, 125)
+                longArrayOf(0L, 34L, 95L, 46L) to intArrayOf(0, 82, 0, 112)
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            vibrator.vibrate(VibrationEffect.createWaveform(pattern, amplitudes, -1))
-        } else {
-            @Suppress("DEPRECATION")
-            vibrator.vibrate(pattern, -1)
-        }
+        vibrateWaveformSafe(vibrator, pattern, amplitudes)
     }
 
     fun vibrateEatStar(context: Context, enabled: Boolean) {
@@ -496,14 +563,9 @@ object FeedbackManager {
         val vibrator = getVibrator(context) ?: return
         if (!vibrator.hasVibrator()) return
 
-        val pattern = longArrayOf(0L, 26L, 55L, 36L)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val amplitudes = intArrayOf(0, 105, 0, 140)
-            vibrator.vibrate(VibrationEffect.createWaveform(pattern, amplitudes, -1))
-        } else {
-            @Suppress("DEPRECATION")
-            vibrator.vibrate(pattern, -1)
-        }
+        val pattern = longArrayOf(0L, 24L, 52L, 32L)
+        val amplitudes = intArrayOf(0, 92, 0, 122)
+        vibrateWaveformSafe(vibrator, pattern, amplitudes)
     }
 
     fun vibrateCheekyDoubleTap(context: Context, enabled: Boolean) {
@@ -511,14 +573,9 @@ object FeedbackManager {
         val vibrator = getVibrator(context) ?: return
         if (!vibrator.hasVibrator()) return
 
-        val pattern = longArrayOf(0L, 20L, 72L, 20L)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val amplitudes = intArrayOf(0, 88, 0, 105)
-            vibrator.vibrate(VibrationEffect.createWaveform(pattern, amplitudes, -1))
-        } else {
-            @Suppress("DEPRECATION")
-            vibrator.vibrate(pattern, -1)
-        }
+        val pattern = longArrayOf(0L, 18L, 70L, 18L)
+        val amplitudes = intArrayOf(0, 76, 0, 92)
+        vibrateWaveformSafe(vibrator, pattern, amplitudes)
     }
 
     fun vibrateNotification(context: Context, enabled: Boolean) {
@@ -526,14 +583,9 @@ object FeedbackManager {
         val vibrator = getVibrator(context) ?: return
         if (!vibrator.hasVibrator()) return
 
-        val pattern = longArrayOf(0L, 140L, 80L, 180L)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val amplitudes = intArrayOf(0, 175, 0, 210)
-            vibrator.vibrate(VibrationEffect.createWaveform(pattern, amplitudes, -1))
-        } else {
-            @Suppress("DEPRECATION")
-            vibrator.vibrate(pattern, -1)
-        }
+        val pattern = longArrayOf(0L, 120L, 70L, 150L)
+        val amplitudes = intArrayOf(0, 130, 0, 155)
+        vibrateWaveformSafe(vibrator, pattern, amplitudes)
     }
 
     fun vibrateLevelUpCelebration(context: Context, enabled: Boolean) {
@@ -541,13 +593,28 @@ object FeedbackManager {
         val vibrator = getVibrator(context) ?: return
         if (!vibrator.hasVibrator()) return
 
-        val pattern = longArrayOf(0L, 90L, 60L, 120L, 60L, 210L)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val amplitudes = intArrayOf(0, 155, 0, 195, 0, 240)
-            vibrator.vibrate(VibrationEffect.createWaveform(pattern, amplitudes, -1))
-        } else {
-            @Suppress("DEPRECATION")
-            vibrator.vibrate(pattern, -1)
+        val pattern = longArrayOf(0L, 75L, 55L, 95L, 55L, 145L)
+        val amplitudes = intArrayOf(0, 120, 0, 145, 0, 170)
+        vibrateWaveformSafe(vibrator, pattern, amplitudes)
+    }
+
+    private fun vibrateWaveformSafe(
+        vibrator: Vibrator,
+        pattern: LongArray,
+        amplitudes: IntArray
+    ) {
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val effect = if (vibrator.hasAmplitudeControl()) {
+                    VibrationEffect.createWaveform(pattern, amplitudes, -1)
+                } else {
+                    VibrationEffect.createWaveform(pattern, -1)
+                }
+                vibrator.vibrate(effect)
+            } else {
+                @Suppress("DEPRECATION")
+                vibrator.vibrate(pattern, -1)
+            }
         }
     }
 
@@ -561,10 +628,11 @@ object FeedbackManager {
         }
     }
 
-    private fun playNotesAsync(notes: List<Note>) {
-        audioScope.launch {
-            runCatching {
-                val pcm = synthesizeChimePcm(notes)
+    private fun playNotesAsync(notes: List<Note>): Job {
+        return audioScope.launch {
+            var track: AudioTrack? = null
+            try {
+                val pcm = pcmCache.getOrPut(notes) { synthesizeChimePcm(notes) }
                 val bufferBytes = pcm.size * 2
                 val attributes = AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
@@ -576,19 +644,29 @@ object FeedbackManager {
                     .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                     .build()
 
-                val track = AudioTrack.Builder()
+                val createdTrack = AudioTrack.Builder()
                     .setAudioAttributes(attributes)
                     .setAudioFormat(format)
                     .setBufferSizeInBytes(bufferBytes)
                     .setTransferMode(AudioTrack.MODE_STATIC)
                     .build()
+                track = createdTrack
+                activeSfxTracks.add(createdTrack)
 
-                track.write(pcm, 0, pcm.size)
-                track.play()
+                createdTrack.write(pcm, 0, pcm.size)
+                createdTrack.play()
                 val totalMs = (pcm.size * 1000L) / SAMPLE_RATE
-                kotlinx.coroutines.delay(totalMs + 60L)
-                track.stop()
-                track.release()
+                delay(totalMs + 60L)
+            } catch (_: Throwable) {
+                // Ignore audio device or cancellation issues gracefully
+            } finally {
+                track?.let { created ->
+                    activeSfxTracks.remove(created)
+                    runCatching { created.pause() }
+                    runCatching { created.flush() }
+                    runCatching { created.stop() }
+                    runCatching { created.release() }
+                }
             }
         }
     }

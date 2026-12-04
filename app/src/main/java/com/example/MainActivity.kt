@@ -4,6 +4,7 @@ import android.Manifest
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -40,6 +41,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -141,11 +143,36 @@ fun G5BoxApp(viewModel: MainViewModel = viewModel()) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    LaunchedEffect(viewModel) {
+        viewModel.errorMessage.collect { msg ->
+            snackbarHostState.showSnackbar(msg)
+        }
+    }
+
     val phase = when {
         uiState.showSplash -> RootViewPhase.SPLASH
         uiState.showIntroStory -> RootViewPhase.INTRO_STORY
         uiState.chosenSpecies == null -> RootViewPhase.EGG_SELECTION
         else -> RootViewPhase.MAIN_APP
+    }
+
+    val inNavTourStep = uiState.tutorialState.isActive && uiState.tutorialState.currentStep in listOf(
+        TutorialStep.TOUR_CREATURE,
+        TutorialStep.TOUR_CARDS,
+        TutorialStep.TOUR_SHOP,
+        TutorialStep.TOUR_SETTINGS
+    )
+    BackHandler(
+        enabled = phase == RootViewPhase.MAIN_APP &&
+            uiState.reviewSession == null &&
+            !showEditorSheet &&
+            !showReminderSheet &&
+            !showHelpDialog &&
+            !showSkipConfirmDialog &&
+            !inNavTourStep &&
+            uiState.selectedTab != MainTab.BOX
+    ) {
+        viewModel.selectTab(MainTab.BOX)
     }
 
     val companionNavLabel = when {
@@ -486,11 +513,14 @@ fun G5BoxApp(viewModel: MainViewModel = viewModel()) {
                                                     showReminderSheet = true
                                                 },
                                                 onSendTestNotification = {
+                                                    val permitted = NotificationHelper.hasNotificationPermission(context)
                                                     viewModel.sendTestNotification()
-                                                    scope.launch {
-                                                        snackbarHostState.showSnackbar(
-                                                            "اعلان آزمایشی از طرف ${uiState.companionDisplayName} ارسال شد"
-                                                        )
+                                                    if (permitted) {
+                                                        scope.launch {
+                                                            snackbarHostState.showSnackbar(
+                                                                "اعلان آزمایشی از طرف ${uiState.companionDisplayName} ارسال شد"
+                                                            )
+                                                        }
                                                     }
                                                 },
                                                 showScreenHint = !uiState.tutorialState.isActive &&
@@ -665,11 +695,14 @@ fun G5BoxApp(viewModel: MainViewModel = viewModel()) {
                 }
             },
             onSendTestNotification = {
+                val permitted = NotificationHelper.hasNotificationPermission(context)
                 viewModel.sendTestNotification()
-                scope.launch {
-                    snackbarHostState.showSnackbar(
-                        "اعلان آزمایشی از طرف ${uiState.companionDisplayName} ارسال شد"
-                    )
+                if (permitted) {
+                    scope.launch {
+                        snackbarHostState.showSnackbar(
+                            "اعلان آزمایشی از طرف ${uiState.companionDisplayName} ارسال شد"
+                        )
+                    }
                 }
             }
         )

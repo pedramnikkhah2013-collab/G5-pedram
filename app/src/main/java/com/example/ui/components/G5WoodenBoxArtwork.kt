@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -9,13 +10,28 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -27,13 +43,21 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.background
+import com.example.domain.CreatureSpecies
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -86,12 +110,12 @@ fun HandcraftedG5WoodenBox(
 
     val animatedOpen by animateFloatAsState(
         targetValue = lidOpenFraction.coerceIn(0f, 1f),
-        animationSpec = tween(520, easing = FastOutSlowInEasing),
+        animationSpec = tween(480, easing = LinearOutSlowInEasing),
         label = "lid_open_anim"
     )
 
-    val effectiveOpen = if (enableIdleAnimation) {
-        (animatedOpen + (creakPhase - 0.5f) * 0.055f).coerceIn(0f, 1f)
+    val effectiveOpen = if (enableIdleAnimation && animatedOpen > 0.05f) {
+        (animatedOpen + (creakPhase - 0.5f) * 0.055f).coerceIn(0.05f, 1f)
     } else {
         animatedOpen
     }
@@ -111,13 +135,34 @@ fun HandcraftedG5WoodenBox(
             )
         }
 
-        // Optional content resting inside the open box (5 eggs or peeking creature)
-        if (insideContent != null) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center,
-                content = insideContent
-            )
+        // Content resting inside the open box (5 eggs or chosen egg/creature):
+        // Hidden while lid is closed (<= 0.015f) and immediately visible the instant the lid starts opening (> 0.015f),
+        // clipped below the rising front lid during the first frames of opening so eggs never poke above a closed lid
+        // and the box never flashes empty during opening.
+        if (insideContent != null && effectiveOpen > 0.015f) {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val boxMaxHeight = maxHeight
+                val clipTopFraction = if (effectiveOpen < 0.36f) {
+                    val t = (effectiveOpen / 0.36f).coerceIn(0f, 1f)
+                    (0.46f - 0.46f * t).coerceIn(0f, 0.46f)
+                } else {
+                    0f
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = boxMaxHeight * clipTopFraction)
+                        .clipToBounds()
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .offset(y = -(boxMaxHeight * clipTopFraction)),
+                        contentAlignment = Alignment.Center,
+                        content = insideContent
+                    )
+                }
+            }
         }
 
         // Foreground rim, latch, brass corners, and front plate (drawn crisp over lower egg cushion edge)
@@ -131,6 +176,186 @@ fun HandcraftedG5WoodenBox(
                 motePhase = motePhase,
                 showFrontG5Plate = showFrontG5Plate,
                 textMeasurer = textMeasurer
+            )
+        }
+    }
+}
+
+/**
+ * Shared 5-egg arrangement resting inside [HandcraftedG5WoodenBox] on the velvet lining.
+ * Used identically across Loading, Intro, and Egg Selection screens so all 5 eggs
+ * (Spark, Moss, Wave, Star, Shadow) are consistently positioned with upper halves clearly above the rim.
+ */
+@Composable
+fun FiveEggsInsideG5BoxContent(
+    selectedSpecies: CreatureSpecies? = null,
+    warmedSpecies: CreatureSpecies? = null,
+    confirmedSpecies: CreatureSpecies? = null,
+    interactive: Boolean = false,
+    onEggClick: ((CreatureSpecies) -> Unit)? = null,
+    rowTag: String = "g5_box_five_eggs_row",
+    eggTagPrefix: String? = "egg_option_",
+    modifier: Modifier = Modifier
+) {
+    val speciesList = CreatureSpecies.entries
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val boxW = maxWidth
+        val boxH = maxHeight
+        val rowWidth = boxW * (if (interactive) 0.74f else 0.72f)
+        val slotW = rowWidth / speciesList.size
+        val slotWpx = with(density) { slotW.toPx() }
+        val baseSlotH = boxH * 0.34f
+        val dirSign = if (layoutDirection == LayoutDirection.Rtl) -1f else 1f
+
+        Row(
+            modifier = Modifier
+                .width(rowWidth)
+                .align(Alignment.BottomCenter)
+                .padding(bottom = boxH * 0.31f)
+                .testTag(rowTag),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.Bottom
+        ) {
+            speciesList.forEachIndexed { idx, species ->
+                val isSelected = selectedSpecies == species
+                val isWarmed = warmedSpecies == species
+                val isConfirmedTarget = confirmedSpecies == species
+                val otherConfirmed = confirmedSpecies != null && !isConfirmedTarget
+
+                val eggAlpha by animateFloatAsState(
+                    targetValue = if (otherConfirmed) 0f else 1f,
+                    animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing),
+                    label = "egg_alpha_${species.id}"
+                )
+                val eggScale by animateFloatAsState(
+                    targetValue = when {
+                        isConfirmedTarget -> 1.30f
+                        otherConfirmed -> 0.62f
+                        interactive && isSelected && isWarmed -> 1.18f
+                        interactive && isSelected -> 1.10f
+                        interactive -> 0.92f
+                        else -> 1.0f
+                    },
+                    animationSpec = tween(durationMillis = if (confirmedSpecies != null) 520 else 240, easing = FastOutSlowInEasing),
+                    label = "egg_scale_${species.id}"
+                )
+                val liftFraction = when {
+                    isConfirmedTarget -> -0.04f
+                    interactive && isSelected -> -0.035f
+                    else -> 0f
+                }
+                val translationX by animateFloatAsState(
+                    targetValue = if (isConfirmedTarget) dirSign * (2 - idx) * slotWpx else 0f,
+                    animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing),
+                    label = "egg_center_tx_${species.id}"
+                )
+
+                val accentGlow = Color(species.secondaryColorHex)
+                val slotModifier = Modifier
+                    .weight(1f)
+                    .then(if (interactive) Modifier.widthIn(min = 48.dp) else Modifier)
+                    .height(baseSlotH)
+                    .offset(y = boxH * liftFraction)
+                    .graphicsLayer {
+                        this.alpha = eggAlpha
+                        this.translationX = translationX
+                        this.scaleX = eggScale
+                        this.scaleY = eggScale
+                    }
+                    .let { base ->
+                        if (interactive && onEggClick != null && confirmedSpecies == null) {
+                            base.clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { onEggClick(species) }
+                        } else {
+                            base
+                        }
+                    }
+                    .let { tagged ->
+                        if (eggTagPrefix != null) tagged.testTag("$eggTagPrefix${species.id}") else tagged
+                    }
+
+                Box(
+                    modifier = slotModifier,
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isSelected || isConfirmedTarget) {
+                        Box(
+                            modifier = Modifier
+                                .size(minOf(slotW, baseSlotH) * 1.35f)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.radialGradient(
+                                        colors = listOf(
+                                            accentGlow.copy(
+                                                alpha = when {
+                                                    isConfirmedTarget -> 0.72f
+                                                    isWarmed -> 0.68f
+                                                    else -> 0.45f
+                                                }
+                                            ),
+                                            Color.Transparent
+                                        )
+                                    )
+                                )
+                        )
+                    }
+
+                    MysteryEggCanvas(
+                        species = species,
+                        wobblePhaseOffset = idx * 1.15f,
+                        isPickedUp = isSelected || isWarmed || isConfirmedTarget,
+                        fillSlot = true,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Displays ONLY the user's single chosen egg centered cleanly inside the open wooden G5 box
+ * (used after an egg has been chosen so all 5 eggs never reappear).
+ */
+@Composable
+fun SingleEggInsideG5BoxContent(
+    species: CreatureSpecies,
+    modifier: Modifier = Modifier
+) {
+    val accentGlow = Color(species.secondaryColorHex)
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val boxW = maxWidth
+        val boxH = maxHeight
+        val slotSize = minOf(boxW * 0.28f, boxH * 0.42f)
+
+        Box(
+            modifier = Modifier
+                .size(slotSize * 1.25f)
+                .align(Alignment.BottomCenter)
+                .padding(bottom = boxH * 0.31f),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape)
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(accentGlow.copy(alpha = 0.56f), Color.Transparent)
+                        )
+                    )
+            )
+            MysteryEggCanvas(
+                species = species,
+                wobblePhaseOffset = 0.4f,
+                isPickedUp = true,
+                fillSlot = true,
+                modifier = Modifier.size(slotSize)
             )
         }
     }
@@ -189,7 +414,7 @@ private fun DrawScope.drawHandcraftedBoxBackAndInterior(
     )
 
     // Warm golden ambient glow spilling up out of the box when lid opens
-    if (openFraction > 0.04f && glowPulse > 0.01f) {
+    if (openFraction > 0.015f && glowPulse > 0.01f) {
         val rayAlpha = (openFraction * 1.4f).coerceIn(0f, 1f) * 0.48f * glowPulse
         drawCircle(
             brush = Brush.radialGradient(
@@ -227,13 +452,13 @@ private fun DrawScope.drawHandcraftedBoxBackAndInterior(
         )
     }
 
-    // Hinged wooden lid swung backward behind interior when openFraction > 0.45f
-    if (openFraction >= 0.45f) {
+    // Hinged wooden lid swung backward behind interior when openFraction >= 0.36f
+    if (openFraction >= 0.36f) {
         drawOpenedBackLid(m = m, openFraction = openFraction, velvetTheme = velvetTheme, textMeasurer = textMeasurer)
     }
 
     // Inner back wall & plush velvet cushion bed (visible whenever lid is ajar/open)
-    if (openFraction > 0.05f) {
+    if (openFraction > 0.015f) {
         val innerPadX = 11f * s
         val cavityTop = m.topY - m.rimH * (0.72f * openFraction)
         val cavityBottom = m.topY + m.rimH * 0.92f
@@ -263,6 +488,22 @@ private fun DrawScope.drawHandcraftedBoxBackAndInterior(
             ),
             topLeft = Offset(m.left + 9f * s, m.topY - 7f * s),
             size = Size(m.boxW - 18f * s, m.rimH * 0.95f)
+        )
+
+        // Soft warm golden light pool radiating from inside the velvet lining under the eggs
+        val cushionGlowAlpha = (openFraction * 1.5f).coerceIn(0f, 1f) * 0.36f * glowPulse
+        drawOval(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    Color(0xFFFFF0A8).copy(alpha = cushionGlowAlpha),
+                    Color(0xFFFFCA3A).copy(alpha = cushionGlowAlpha * 0.45f),
+                    Color.Transparent
+                ),
+                center = Offset(m.centerX, m.topY + 2f * s),
+                radius = m.boxW * 0.44f
+            ),
+            topLeft = Offset(m.left + 12f * s, m.topY - 10f * s),
+            size = Size(m.boxW - 24f * s, m.rimH * 1.4f)
         )
 
         // Brass rear hinges visible along upper edge
@@ -450,7 +691,7 @@ private fun DrawScope.drawHandcraftedBoxFrontAndLidOverlay(
     drawPath(keySlot, color = Color(0xFF2B1808))
 
     // Optional small brass "G5" plaque on front when box is wide open (since top lid is tilted back)
-    if (showFrontG5Plate || openFraction >= 0.45f) {
+    if (showFrontG5Plate || openFraction >= 0.36f) {
         val plaqueW = 46f * s
         val plaqueH = 18f * s
         val plaqueTop = bodyTop + bodyH * 0.52f
@@ -465,16 +706,18 @@ private fun DrawScope.drawHandcraftedBoxFrontAndLidOverlay(
         )
     }
 
-    // Closed or Ajar Domed Lid (when openFraction < 0.45f)
-    if (openFraction < 0.45f) {
-        val tiltDegrees = -openFraction * 36f
-        val liftY = -openFraction * 24f * s
-        rotate(degrees = tiltDegrees, pivot = Offset(m.left + 8f * s, m.topY)) {
+    // Closed or Opening Domed Lid (when openFraction < 0.36f)
+    if (openFraction < 0.36f) {
+        val t = (openFraction / 0.36f).coerceIn(0f, 1f)
+        val tiltDegrees = -t * 20f
+        val liftY = -t * (m.boxH * 0.50f)
+        val dynamicLidH = m.boxH * (0.56f - 0.18f * t)
+        rotate(degrees = tiltDegrees, pivot = Offset(m.left + 8f * s, m.topY + liftY)) {
             drawFrontClosedOrAjarLid(
                 left = m.left - 2f * s,
                 right = m.right + 2f * s,
                 bottomY = m.topY + 4f * s + liftY,
-                lidH = m.boxH * 0.56f,
+                lidH = dynamicLidH,
                 s = s,
                 glowPulse = glowPulse,
                 openFraction = openFraction,
@@ -573,7 +816,7 @@ private fun DrawScope.drawFrontClosedOrAjarLid(
     val topY = bottomY - lidH
 
     // Golden crack glow along bottom edge of lid when slightly open
-    if (openFraction > 0.03f) {
+    if (openFraction > 0.015f) {
         drawRoundRect(
             color = Color(0xFFFFE066).copy(alpha = 0.65f * glowPulse),
             topLeft = Offset(left + 10f * s, bottomY - 4f * s),

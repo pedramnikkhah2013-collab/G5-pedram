@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Search
@@ -27,6 +28,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -90,6 +92,21 @@ fun CardsScreen(
                     onValueChange = onSearchQueryChange,
                     placeholder = { Text("جست‌وجو در پرسش یا پاسخ...") },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (uiState.searchQuery.isNotEmpty()) {
+                            IconButton(
+                                onClick = { onSearchQueryChange("") },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("clear_search_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "پاک کردن جست‌وجو"
+                                )
+                            }
+                        }
+                    },
                     singleLine = true,
                     shape = MaterialTheme.shapes.medium,
                     modifier = Modifier
@@ -126,7 +143,7 @@ fun CardsScreen(
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Style,
@@ -144,10 +161,28 @@ fun CardsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = "با دکمه «کارت جدید» می‌توانید پرسش و پاسخ دلخواهتان را اضافه کنید.",
+                            text = if (uiState.allCards.isEmpty()) {
+                                "با دکمه «کارت جدید» می‌توانید پرسش و پاسخ دلخواهتان را اضافه کنید."
+                            } else {
+                                "عبارت جست‌وجو یا فیلتر را تغییر دهید تا همه کارت‌ها دیده شوند."
+                            },
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
                         )
+                        if (uiState.allCards.isNotEmpty() &&
+                            (uiState.searchQuery.isNotBlank() || uiState.cardsFilter != CardsFilter.ALL)
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    onSearchQueryChange("")
+                                    onFilterChange(CardsFilter.ALL)
+                                },
+                                modifier = Modifier.testTag("reset_cards_filter_button")
+                            ) {
+                                Text("نمایش همه کارت‌ها")
+                            }
+                        }
                     }
                 }
             } else {
@@ -264,6 +299,7 @@ private fun FlashcardListItem(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
+                    modifier = Modifier.weight(1f),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -277,13 +313,16 @@ private fun FlashcardListItem(
                             text = badgeText,
                             style = MaterialTheme.typography.labelMedium,
                             color = accent,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
                         )
                     }
 
                     Text(
                         text = statusText,
                         style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         color = if (isDue) {
                             MaterialTheme.colorScheme.secondary
                         } else {

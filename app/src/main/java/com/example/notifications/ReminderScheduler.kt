@@ -13,44 +13,52 @@ object ReminderScheduler {
     const val EXTRA_IS_DUE_ALARM = "extra_is_due_alarm"
 
     fun scheduleDailyReminder(context: Context, hour: Int, minute: Int) {
-        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         val pendingIntent = buildDailyPendingIntent(context)
 
         val triggerAtMillis = computeNextDailyTriggerMillis(hour, minute)
-        alarmManager.setAndAllowWhileIdle(
-            AlarmManager.RTC_WAKEUP,
-            triggerAtMillis,
-            pendingIntent
-        )
+        runCatching {
+            alarmManager.setAndAllowWhileIdle(
+                AlarmManager.RTC_WAKEUP,
+                triggerAtMillis,
+                pendingIntent
+            )
+        }
     }
 
     fun cancelDailyReminder(context: Context) {
-        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        alarmManager.cancel(buildDailyPendingIntent(context))
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        runCatching {
+            alarmManager.cancel(buildDailyPendingIntent(context))
+        }
     }
 
     fun scheduleNextDueAlarm(context: Context, dueAtMillis: Long?) {
-        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         val pendingIntent = buildNextDuePendingIntent(context)
         if (dueAtMillis == null) {
-            alarmManager.cancel(pendingIntent)
+            runCatching { alarmManager.cancel(pendingIntent) }
             return
         }
 
         val safeTrigger = maxOf(dueAtMillis, System.currentTimeMillis() + 5_000L)
-        alarmManager.setAndAllowWhileIdle(
-            AlarmManager.RTC_WAKEUP,
-            safeTrigger,
-            pendingIntent
-        )
+        runCatching {
+            alarmManager.setAndAllowWhileIdle(
+                AlarmManager.RTC_WAKEUP,
+                safeTrigger,
+                pendingIntent
+            )
+        }
     }
 
     suspend fun syncNextDueAlarmFromDatabase(context: Context) {
-        val now = System.currentTimeMillis()
-        val nextDue = G5Database.getInstance(context.applicationContext)
-            .flashcardDao()
-            .getNextDueAtMillis(now)
-        scheduleNextDueAlarm(context, nextDue)
+        runCatching {
+            val now = System.currentTimeMillis()
+            val nextDue = G5Database.getInstance(context.applicationContext)
+                .flashcardDao()
+                .getNextDueAtMillis(now)
+            scheduleNextDueAlarm(context, nextDue)
+        }
     }
 
     private fun buildDailyPendingIntent(context: Context): PendingIntent {
