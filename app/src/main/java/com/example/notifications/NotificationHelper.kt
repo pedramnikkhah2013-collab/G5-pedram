@@ -1,0 +1,133 @@
+package com.example.notifications
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import com.example.MainActivity
+import com.example.R
+import com.example.domain.CreatureSpecies
+import com.example.domain.StoryCatalog
+import com.example.feedback.FeedbackManager
+import com.example.util.toPersianDigits
+
+object NotificationHelper {
+    const val CHANNEL_ID_VIBRATE = "g5_box_review_reminders_v2"
+    const val CHANNEL_ID_QUIET = "g5_box_review_reminders_quiet_v2"
+    private const val NOTIFICATION_ID = 5001
+
+    fun ensureChannel(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val name = context.getString(R.string.notification_channel_name)
+            val descriptionText = context.getString(R.string.notification_channel_description)
+
+            val vibrateChannel = NotificationChannel(
+                CHANNEL_ID_VIBRATE,
+                name,
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = descriptionText
+                enableVibration(true)
+                vibrationPattern = longArrayOf(0L, 140L, 80L, 180L)
+            }
+
+            val quietChannel = NotificationChannel(
+                CHANNEL_ID_QUIET,
+                "$name (بدون لرزش)",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = descriptionText
+                enableVibration(false)
+            }
+
+            manager.createNotificationChannel(vibrateChannel)
+            manager.createNotificationChannel(quietChannel)
+        }
+    }
+
+    fun hasNotificationPermission(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+    }
+
+    fun showReviewReminder(
+        context: Context,
+        dueCount: Int,
+        species: CreatureSpecies? = null,
+        creatureName: String = "",
+        hasHatched: Boolean = false,
+        isTest: Boolean = false,
+        vibrationEnabled: Boolean = true
+    ) {
+        if (!hasNotificationPermission(context)) return
+        ensureChannel(context)
+
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val contentPendingIntent = PendingIntent.getActivity(
+            context,
+            0,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val senderName = when {
+            species == null -> "جعبه جی ۵"
+            hasHatched && creatureName.isNotBlank() -> creatureName
+            else -> species.eggTitlePersian
+        }
+
+        val title = if (isTest) {
+            "پیام آزمایشی از $senderName"
+        } else {
+            "$senderName صدات می‌کنه!"
+        }
+
+        val voicePool = when {
+            species != null && hasHatched -> StoryCatalog.voiceFor(species).notificationLines
+            species != null -> StoryCatalog.EGG_NOTIFICATION_MESSAGES
+            else -> StoryCatalog.NEUTRAL_NOTIFICATION_MESSAGES
+        }
+        val chosenLine = voicePool.random()
+
+        val message = when {
+            dueCount > 0 -> "$chosenLine (${dueCount.toPersianDigits()} کارت آماده‌ی مرور)"
+            isTest -> "$chosenLine — هر وقت کارت‌ها آماده مرور بشن، همین‌جا خبرت می‌کنم!"
+            else -> chosenLine
+        }
+
+        val channelId = if (vibrationEnabled) CHANNEL_ID_VIBRATE else CHANNEL_ID_QUIET
+        val builder = NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_notification_box)
+            .setContentTitle(title)
+            .setContentText(message)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentIntent(contentPendingIntent)
+            .setAutoCancel(true)
+
+        if (vibrationEnabled) {
+            builder.setVibrate(longArrayOf(0L, 140L, 80L, 180L))
+            FeedbackManager.vibrateNotification(context, enabled = true)
+        } else {
+            builder.setSilent(false)
+        }
+
+        NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, builder.build())
+    }
+}

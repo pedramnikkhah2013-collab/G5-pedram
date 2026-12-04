@@ -1,0 +1,370 @@
+package com.example.data.local
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.example.domain.CheekyTrackerState
+import com.example.domain.CollectibleItem
+import com.example.domain.CreatureSpecies
+import com.example.domain.EquippedLoadout
+import com.example.domain.ItemCategory
+import com.example.domain.LinePoolState
+import com.example.domain.RewardConfig
+import com.example.domain.RewardEngine
+import com.example.domain.RewardReviewResult
+import com.example.domain.ReviewRating
+import com.example.domain.ScreenHintId
+import com.example.domain.ShopCatalog
+import com.example.domain.TutorialState
+import com.example.domain.TutorialStep
+import com.example.util.currentLocalEpochDay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+
+private val Context.rewardDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "g5_reward_progress"
+)
+
+data class RewardState(
+    val chosenSpecies: CreatureSpecies? = null,
+    val creatureName: String = "",
+    val totalStars: Int = 0,
+    val coins: Int = 0,
+    val totalCardsReviewed: Int = 0,
+    val storedStreak: Int = 0,
+    val lastReviewEpochDay: Long = -1L,
+    val lastOpenedEpochDay: Long = -1L,
+    val hasSeenIntroStory: Boolean = false,
+    val unlockedItemIds: Set<String> = ShopCatalog.STARTER_UNLOCKED_IDS,
+    val unlockedAchievementIds: Set<String> = emptySet(),
+    val equippedLoadout: EquippedLoadout = EquippedLoadout(),
+    val cheekyTrackerState: CheekyTrackerState = CheekyTrackerState(),
+    val linePoolDecks: Map<String, LinePoolState> = emptyMap(),
+    val tutorialState: TutorialState = TutorialState()
+)
+
+data class AppOpenResult(
+    val isFirstEverOpen: Boolean,
+    val welcomeBackGiftCoins: Int
+)
+
+enum class BuyItemOutcome {
+    SUCCESS,
+    NOT_ENOUGH_COINS,
+    ALREADY_OWNED,
+    ACHIEVEMENT_LOCKED
+}
+
+class RewardPreferences(private val context: Context) {
+    private object Keys {
+        val LEGACY_JEWELS = intPreferencesKey("total_jewels")
+        val CHOSEN_SPECIES = stringPreferencesKey("chosen_creature_species")
+        val CREATURE_NAME = stringPreferencesKey("creature_custom_name")
+        val TOTAL_STARS = intPreferencesKey("total_memory_stars")
+        val COINS = intPreferencesKey("spendable_coins")
+        val TOTAL_CARDS_REVIEWED = intPreferencesKey("total_cards_reviewed")
+        val CURRENT_STREAK = intPreferencesKey("current_streak")
+        val LAST_REVIEW_DAY = longPreferencesKey("last_review_epoch_day")
+        val LAST_OPENED_DAY = longPreferencesKey("last_opened_epoch_day")
+        val HAS_SEEN_INTRO_STORY = booleanPreferencesKey("has_seen_intro_story")
+        val UNLOCKED_ITEMS = stringSetPreferencesKey("unlocked_item_ids")
+        val UNLOCKED_ACHIEVEMENTS = stringSetPreferencesKey("unlocked_achievement_ids")
+        val EQUIPPED_HAT = stringPreferencesKey("equipped_hat_id")
+        val EQUIPPED_GLASSES = stringPreferencesKey("equipped_glasses_id")
+        val EQUIPPED_CAPE = stringPreferencesKey("equipped_cape_id")
+        val EQUIPPED_ACCESSORY = stringPreferencesKey("equipped_accessory_id")
+        val EQUIPPED_BACKGROUND = stringPreferencesKey("equipped_background_id")
+        val CHEEKY_EASY_STREAK = intPreferencesKey("cheeky_consecutive_easy_count")
+        val TUTORIAL_ACTIVE = booleanPreferencesKey("tutorial_active")
+        val TUTORIAL_STEP = stringPreferencesKey("tutorial_step")
+        val TUTORIAL_COMPLETED = booleanPreferencesKey("tutorial_completed")
+        val TUTORIAL_SKIPPED = booleanPreferencesKey("tutorial_skipped")
+        val TUTORIAL_GIFT_CLAIMED = booleanPreferencesKey("tutorial_welcome_gift_claimed")
+        val SEEN_SCREEN_HINTS = stringSetPreferencesKey("seen_screen_hints")
+        fun deckKey(poolKey: String) = stringPreferencesKey("line_deck_$poolKey")
+    }
+
+    val rewardStateFlow: Flow<RewardState> = context.rewardDataStore.data.map { prefs ->
+        val migratedStars = prefs[Keys.TOTAL_STARS] ?: prefs[Keys.LEGACY_JEWELS] ?: 0
+        val migratedCoins = prefs[Keys.COINS] ?: migratedStars
+        val unlocked = (prefs[Keys.UNLOCKED_ITEMS] ?: emptySet()) + ShopCatalog.STARTER_UNLOCKED_IDS
+        val bgId = prefs[Keys.EQUIPPED_BACKGROUND]
+            ?.takeIf { it in unlocked }
+            ?: ShopCatalog.DEFAULT_BACKGROUND_ID
+
+        val decks = buildMap<String, LinePoolState> {
+            val allPoolKeys = buildList {
+                add("egg_tease")
+                add("egg_normal")
+                CreatureSpecies.entries.forEach { sp ->
+                    add("${sp.id}_tease")
+                    add("${sp.id}_normal")
+                }
+            }
+            allPoolKeys.forEach { poolKey ->
+                val raw = prefs[Keys.deckKey(poolKey)]
+                if (!raw.isNullOrBlank()) {
+                    put(poolKey, LinePoolState.deserialize(raw))
+                }
+            }
+        }
+
+        RewardState(
+            chosenSpecies = CreatureSpecies.fromId(prefs[Keys.CHOSEN_SPECIES]),
+            creatureName = prefs[Keys.CREATURE_NAME] ?: "",
+            totalStars = migratedStars,
+            coins = migratedCoins,
+            totalCardsReviewed = prefs[Keys.TOTAL_CARDS_REVIEWED] ?: 0,
+            storedStreak = prefs[Keys.CURRENT_STREAK] ?: 0,
+            lastReviewEpochDay = prefs[Keys.LAST_REVIEW_DAY] ?: -1L,
+            lastOpenedEpochDay = prefs[Keys.LAST_OPENED_DAY] ?: -1L,
+            hasSeenIntroStory = prefs[Keys.HAS_SEEN_INTRO_STORY] ?: false,
+            unlockedItemIds = unlocked,
+            unlockedAchievementIds = prefs[Keys.UNLOCKED_ACHIEVEMENTS] ?: emptySet(),
+            equippedLoadout = EquippedLoadout(
+                hatId = prefs[Keys.EQUIPPED_HAT]?.takeIf { it in unlocked },
+                glassesId = prefs[Keys.EQUIPPED_GLASSES]?.takeIf { it in unlocked },
+                capeId = prefs[Keys.EQUIPPED_CAPE]?.takeIf { it in unlocked },
+                accessoryId = prefs[Keys.EQUIPPED_ACCESSORY]?.takeIf { it in unlocked },
+                backgroundId = bgId
+            ),
+            cheekyTrackerState = CheekyTrackerState(
+                consecutiveEasyCount = prefs[Keys.CHEEKY_EASY_STREAK] ?: 0
+            ),
+            linePoolDecks = decks,
+            tutorialState = TutorialState(
+                isActive = prefs[Keys.TUTORIAL_ACTIVE] ?: false,
+                currentStep = TutorialStep.fromName(prefs[Keys.TUTORIAL_STEP]) ?: TutorialStep.WELCOME,
+                completed = prefs[Keys.TUTORIAL_COMPLETED] ?: false,
+                skipped = prefs[Keys.TUTORIAL_SKIPPED] ?: false,
+                welcomeGiftClaimed = prefs[Keys.TUTORIAL_GIFT_CLAIMED] ?: false,
+                seenScreenHints = (prefs[Keys.SEEN_SCREEN_HINTS] ?: emptySet())
+                    .mapNotNull { ScreenHintId.fromName(it) }
+                    .toSet()
+            )
+        )
+    }
+
+    suspend fun getRewardState(): RewardState = rewardStateFlow.first()
+
+    suspend fun recordAppOpen(todayEpochDay: Long = currentLocalEpochDay()): AppOpenResult {
+        var result = AppOpenResult(isFirstEverOpen = false, welcomeBackGiftCoins = 0)
+        context.rewardDataStore.edit { prefs ->
+            if (prefs[Keys.TOTAL_STARS] == null && prefs[Keys.LEGACY_JEWELS] != null) {
+                val legacy = prefs[Keys.LEGACY_JEWELS] ?: 0
+                prefs[Keys.TOTAL_STARS] = legacy
+                if (prefs[Keys.COINS] == null) prefs[Keys.COINS] = legacy
+            }
+
+            val seenIntro = prefs[Keys.HAS_SEEN_INTRO_STORY] ?: false
+            val lastOpened = prefs[Keys.LAST_OPENED_DAY] ?: -1L
+            val chosen = CreatureSpecies.fromId(prefs[Keys.CHOSEN_SPECIES])
+            val giftCoins = if (chosen != null && RewardEngine.shouldGiveWelcomeBackGift(lastOpened, todayEpochDay)) {
+                RewardConfig.WELCOME_BACK_GIFT_COINS
+            } else {
+                0
+            }
+            if (giftCoins > 0) {
+                val currentCoins = prefs[Keys.COINS] ?: (prefs[Keys.TOTAL_STARS] ?: 0)
+                prefs[Keys.COINS] = currentCoins + giftCoins
+            }
+            prefs[Keys.LAST_OPENED_DAY] = todayEpochDay
+            result = AppOpenResult(
+                isFirstEverOpen = !seenIntro,
+                welcomeBackGiftCoins = giftCoins
+            )
+        }
+        return result
+    }
+
+    suspend fun markIntroStorySeen() {
+        context.rewardDataStore.edit { prefs ->
+            prefs[Keys.HAS_SEEN_INTRO_STORY] = true
+        }
+    }
+
+    suspend fun chooseEggSpecies(species: CreatureSpecies) {
+        context.rewardDataStore.edit { prefs ->
+            if (prefs[Keys.CHOSEN_SPECIES] == null) {
+                prefs[Keys.CHOSEN_SPECIES] = species.id
+                prefs[Keys.HAS_SEEN_INTRO_STORY] = true
+            }
+        }
+    }
+
+    suspend fun setCreatureName(name: String) {
+        val clean = name.trim()
+        if (clean.isEmpty()) return
+        context.rewardDataStore.edit { prefs ->
+            prefs[Keys.CREATURE_NAME] = clean
+        }
+    }
+
+    suspend fun setTutorialProgress(
+        active: Boolean,
+        step: TutorialStep,
+        completed: Boolean? = null,
+        skipped: Boolean? = null
+    ) {
+        context.rewardDataStore.edit { prefs ->
+            prefs[Keys.TUTORIAL_ACTIVE] = active
+            prefs[Keys.TUTORIAL_STEP] = step.name
+            if (completed != null) {
+                prefs[Keys.TUTORIAL_COMPLETED] = completed
+            }
+            if (skipped != null) {
+                prefs[Keys.TUTORIAL_SKIPPED] = skipped
+            }
+        }
+    }
+
+    suspend fun claimTutorialWelcomeGift(giftCoins: Int): Boolean {
+        var newlyClaimed = false
+        context.rewardDataStore.edit { prefs ->
+            val alreadyClaimed = prefs[Keys.TUTORIAL_GIFT_CLAIMED] ?: false
+            if (!alreadyClaimed && giftCoins > 0) {
+                val currentCoins = prefs[Keys.COINS] ?: (prefs[Keys.TOTAL_STARS] ?: 0)
+                prefs[Keys.COINS] = currentCoins + giftCoins
+                prefs[Keys.TUTORIAL_GIFT_CLAIMED] = true
+                newlyClaimed = true
+            }
+        }
+        return newlyClaimed
+    }
+
+    suspend fun markScreenHintSeen(hintId: ScreenHintId) {
+        context.rewardDataStore.edit { prefs ->
+            val existing = prefs[Keys.SEEN_SCREEN_HINTS] ?: emptySet()
+            if (hintId.name !in existing) {
+                prefs[Keys.SEEN_SCREEN_HINTS] = existing + hintId.name
+            }
+        }
+    }
+
+    suspend fun recordReview(
+        rating: ReviewRating,
+        todayEpochDay: Long = currentLocalEpochDay(),
+        updatedCheekyState: CheekyTrackerState? = null,
+        updatedPoolKey: String? = null,
+        updatedPoolState: LinePoolState? = null,
+        isTutorialReview: Boolean = false
+    ): RewardReviewResult {
+        var computedResult: RewardReviewResult? = null
+        context.rewardDataStore.edit { prefs ->
+            val species = CreatureSpecies.fromId(prefs[Keys.CHOSEN_SPECIES])
+            val creatureName = prefs[Keys.CREATURE_NAME] ?: ""
+            val currentStars = prefs[Keys.TOTAL_STARS] ?: prefs[Keys.LEGACY_JEWELS] ?: 0
+            val currentCoins = prefs[Keys.COINS] ?: currentStars
+            val currentReviews = prefs[Keys.TOTAL_CARDS_REVIEWED] ?: 0
+            val currentStreak = prefs[Keys.CURRENT_STREAK] ?: 0
+            val lastDay = prefs[Keys.LAST_REVIEW_DAY] ?: -1L
+            val existingAchievements = prefs[Keys.UNLOCKED_ACHIEVEMENTS] ?: emptySet()
+            val existingItems = (prefs[Keys.UNLOCKED_ITEMS] ?: emptySet()) + ShopCatalog.STARTER_UNLOCKED_IDS
+
+            val result = RewardEngine.applyReviewReward(
+                species = species,
+                creatureName = creatureName,
+                currentTotalStars = currentStars,
+                currentCoins = currentCoins,
+                currentTotalCardsReviewed = currentReviews,
+                storedStreak = currentStreak,
+                lastReviewEpochDay = lastDay,
+                unlockedAchievementIds = existingAchievements,
+                rating = rating,
+                todayEpochDay = todayEpochDay
+            )
+            computedResult = result
+
+            prefs[Keys.TOTAL_STARS] = result.newTotalStars
+            prefs[Keys.COINS] = result.newCoins
+            prefs[Keys.TOTAL_CARDS_REVIEWED] = result.newTotalCardsReviewed
+            prefs[Keys.CURRENT_STREAK] = result.newStreak
+            prefs[Keys.LAST_REVIEW_DAY] = todayEpochDay
+            prefs[Keys.LAST_OPENED_DAY] = todayEpochDay
+
+            if (!isTutorialReview && updatedCheekyState != null) {
+                prefs[Keys.CHEEKY_EASY_STREAK] = updatedCheekyState.consecutiveEasyCount
+            }
+            if (updatedPoolKey != null && updatedPoolState != null) {
+                prefs[Keys.deckKey(updatedPoolKey)] = updatedPoolState.serialize()
+            }
+
+            if (result.newlyUnlockedAchievements.isNotEmpty()) {
+                val newAchIds = result.newlyUnlockedAchievements.map { it.id }.toSet()
+                val newRewardItems = result.newlyUnlockedAchievements.map { it.rewardItemId }.toSet()
+                prefs[Keys.UNLOCKED_ACHIEVEMENTS] = existingAchievements + newAchIds
+                prefs[Keys.UNLOCKED_ITEMS] = existingItems + newRewardItems
+            }
+        }
+        return computedResult!!
+    }
+
+    suspend fun buyItem(item: CollectibleItem): BuyItemOutcome {
+        var outcome = BuyItemOutcome.NOT_ENOUGH_COINS
+        context.rewardDataStore.edit { prefs ->
+            val existingItems = (prefs[Keys.UNLOCKED_ITEMS] ?: emptySet()) + ShopCatalog.STARTER_UNLOCKED_IDS
+            if (item.id in existingItems) {
+                outcome = BuyItemOutcome.ALREADY_OWNED
+                return@edit
+            }
+            if (item.isAchievementExclusive) {
+                outcome = BuyItemOutcome.ACHIEVEMENT_LOCKED
+                return@edit
+            }
+            val currentCoins = prefs[Keys.COINS] ?: (prefs[Keys.TOTAL_STARS] ?: 0)
+            if (currentCoins < item.priceCoins) {
+                outcome = BuyItemOutcome.NOT_ENOUGH_COINS
+                return@edit
+            }
+
+            prefs[Keys.COINS] = currentCoins - item.priceCoins
+            prefs[Keys.UNLOCKED_ITEMS] = existingItems + item.id
+            applyEquipInMutablePrefs(prefs, item, equip = true)
+            outcome = BuyItemOutcome.SUCCESS
+        }
+        return outcome
+    }
+
+    suspend fun toggleOrEquipItem(item: CollectibleItem) {
+        context.rewardDataStore.edit { prefs ->
+            val unlocked = (prefs[Keys.UNLOCKED_ITEMS] ?: emptySet()) + ShopCatalog.STARTER_UNLOCKED_IDS
+            if (item.id !in unlocked) return@edit
+
+            val currentlyEquipped = when (item.category) {
+                ItemCategory.HAT -> prefs[Keys.EQUIPPED_HAT] == item.id
+                ItemCategory.GLASSES -> prefs[Keys.EQUIPPED_GLASSES] == item.id
+                ItemCategory.CAPE -> prefs[Keys.EQUIPPED_CAPE] == item.id
+                ItemCategory.ACCESSORY -> prefs[Keys.EQUIPPED_ACCESSORY] == item.id
+                ItemCategory.BACKGROUND -> (prefs[Keys.EQUIPPED_BACKGROUND] ?: ShopCatalog.DEFAULT_BACKGROUND_ID) == item.id
+            }
+            if (item.category == ItemCategory.BACKGROUND) {
+                applyEquipInMutablePrefs(prefs, item, equip = true)
+            } else {
+                applyEquipInMutablePrefs(prefs, item, equip = !currentlyEquipped)
+            }
+        }
+    }
+
+    private fun applyEquipInMutablePrefs(
+        prefs: MutablePreferences,
+        item: CollectibleItem,
+        equip: Boolean
+    ) {
+        when (item.category) {
+            ItemCategory.HAT -> if (equip) prefs[Keys.EQUIPPED_HAT] = item.id else prefs.remove(Keys.EQUIPPED_HAT)
+            ItemCategory.GLASSES -> if (equip) prefs[Keys.EQUIPPED_GLASSES] = item.id else prefs.remove(Keys.EQUIPPED_GLASSES)
+            ItemCategory.CAPE -> if (equip) prefs[Keys.EQUIPPED_CAPE] = item.id else prefs.remove(Keys.EQUIPPED_CAPE)
+            ItemCategory.ACCESSORY -> if (equip) prefs[Keys.EQUIPPED_ACCESSORY] = item.id else prefs.remove(Keys.EQUIPPED_ACCESSORY)
+            ItemCategory.BACKGROUND -> prefs[Keys.EQUIPPED_BACKGROUND] = if (equip) item.id else ShopCatalog.DEFAULT_BACKGROUND_ID
+        }
+    }
+}

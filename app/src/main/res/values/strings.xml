@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">جعبه جی ۵</string>
+    <string name="notification_channel_name">یادآور مرور جعبه جی ۵</string>
+    <string name="notification_channel_description">اعلان یادآوری روزانه برای مرور فلش‌کارت‌های آماده</string>
+</resources>

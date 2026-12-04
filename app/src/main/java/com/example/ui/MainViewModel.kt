@@ -1,0 +1,1232 @@
+package com.example.ui
+
+import android.app.Application
+import android.content.Context
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.FlashcardRepository
+import com.example.data.local.BuyItemOutcome
+import com.example.data.local.FlashcardEntity
+import com.example.data.local.G5Database
+import com.example.data.local.ReminderPreferences
+import com.example.data.local.ReminderSettings
+import com.example.data.local.RewardPreferences
+import com.example.domain.AchievementId
+import com.example.domain.CheekyReactionType
+import com.example.domain.CheekyTeaseEngine
+import com.example.domain.CheekyTrackerState
+import com.example.domain.CollectibleItem
+import com.example.domain.CreatureProgress
+import com.example.domain.CreatureSpecies
+import com.example.domain.CreatureStageSpec
+import com.example.domain.EquippedLoadout
+import com.example.domain.GeeMood
+import com.example.domain.LinePoolState
+import com.example.domain.RewardEngine
+import com.example.domain.ReviewRating
+import com.example.domain.ScreenHintId
+import com.example.domain.ShopCatalog
+import com.example.domain.StoryCatalog
+import com.example.domain.TutorialCatalog
+import com.example.domain.TutorialState
+import com.example.domain.TutorialStep
+import com.example.feedback.FeedbackManager
+import com.example.notifications.NotificationHelper
+import com.example.notifications.ReminderScheduler
+import com.example.ui.components.GeeAnimationCue
+import com.example.util.currentLocalEpochDay
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+enum class MainTab {
+    BOX,
+    CARDS,
+    COLLECTION,
+    SETTINGS
+}
+
+enum class CardsFilter {
+    ALL,
+    DUE_NOW
+}
+
+data class StarFeedEvent(
+    val id: Long,
+    val starsEarned: Int,
+    val rating: ReviewRating
+)
+
+data class CheekyReactionBannerEvent(
+    val id: Long,
+    val type: CheekyReactionType,
+    val message: String,
+    val isEgg: Boolean
+)
+
+data class EvolutionDialogState(
+    val newStage: CreatureStageSpec,
+    val hatched: Boolean
+)
+
+private data class NavUiSubState(
+    val showSplash: Boolean,
+    val showIntroStory: Boolean,
+    val remindersDeniedFollowup: Boolean,
+    val selectedTab: MainTab,
+    val cardsFilter: CardsFilter,
+    val searchQuery: String,
+    val reviewSession: ReviewSessionState?,
+    val nowMillis: Long
+)
+
+private data class InteractiveCreatureSubState(
+    val streakEncouragement: String?,
+    val lastStarFeed: StarFeedEvent?,
+    val pendingEvolution: EvolutionDialogState?,
+    val pendingAchievement: AchievementId?,
+    val welcomeBackGiftCoins: Int,
+    val customHomeBubble: String?,
+    val homeCue: GeeAnimationCue,
+    val homeCueTriggerId: Long,
+    val shopReactionText: String?,
+    val cheekyReactionBanner: CheekyReactionBannerEvent? = null
+)
+
+data class ReviewSessionState(
+    val queue: List<FlashcardEntity>,
+    val currentIndex: Int = 0,
+    val isAnswerRevealed: Boolean = false,
+    val questionShownAtMillis: Long = System.currentTimeMillis(),
+    val revealDurationMs: Long = Long.MAX_VALUE,
+    val reviewedCount: Int = 0,
+    val hardCount: Int = 0,
+    val mediumCount: Int = 0,
+    val easyCount: Int = 0,
+    val starsEarnedInSession: Int = 0,
+    val isCompleted: Boolean = false
+) {
+    val currentCard: FlashcardEntity?
+        get() = queue.getOrNull(currentIndex)
+}
+
+data class MainUiState(
+    val showSplash: Boolean = true,
+    val splashMessage: String = "جعبه‌ی چوبی جی ۵ آماده‌ی مروره... 📦",
+    val isLoading: Boolean = true,
+    val selectedTab: MainTab = MainTab.BOX,
+    val chosenSpecies: CreatureSpecies? = null,
+    val creatureName: String = "",
+    val allCards: List<FlashcardEntity> = emptyList(),
+    val newCardsCount: Int = 0,
+    val dueCards: List<FlashcardEntity> = emptyList(),
+    val nextUpcomingDueAtMillis: Long? = null,
+    val cardsFilter: CardsFilter = CardsFilter.ALL,
+    val searchQuery: String = "",
+    val nowMillis: Long = System.currentTimeMillis(),
+    val reviewSession: ReviewSessionState? = null,
+    val reminderSettings: ReminderSettings = ReminderSettings(),
+    val creatureProgress: CreatureProgress = RewardEngine.computeCreatureProgress(0, 0, 0),
+    val geeMood: GeeMood = GeeMood.COZY,
+    val unlockedItemIds: Set<String> = ShopCatalog.STARTER_UNLOCKED_IDS,
+    val unlockedAchievementIds: Set<String> = emptySet(),
+    val equippedLoadout: EquippedLoadout = EquippedLoadout(),
+    val currentStreak: Int = 0,
+    val streakEncouragement: String? = null,
+    val homeGeeMessage: String = "تخم مرموز توی جعبه‌ی جی ۵ می‌درخشه! ✨",
+    val homeGeeCue: GeeAnimationCue = GeeAnimationCue.IDLE,
+    val homeGeeCueTriggerId: Long = 0L,
+    val lastStarFeed: StarFeedEvent? = null,
+    val pendingEvolution: EvolutionDialogState? = null,
+    val pendingAchievement: AchievementId? = null,
+    val welcomeBackGiftCoins: Int = 0,
+    val shopReactionText: String? = null,
+    val cheekyReactionBanner: CheekyReactionBannerEvent? = null,
+    val cheekyTrackerState: CheekyTrackerState = CheekyTrackerState(),
+    val showIntroStory: Boolean = false,
+    val tutorialState: TutorialState = TutorialState()
+) {
+    val companionDisplayName: String
+        get() = when {
+            chosenSpecies == null -> "جعبه جی ۵"
+            creatureProgress.currentStage.stage <= 1 -> chosenSpecies.eggTitlePersian
+            creatureName.isNotBlank() -> creatureName
+            else -> chosenSpecies.speciesLabelPersian
+        }
+
+    val filteredCards: List<FlashcardEntity>
+        get() {
+            val base = when (cardsFilter) {
+                CardsFilter.ALL -> allCards
+                CardsFilter.DUE_NOW -> allCards.filter { it.dueAtMillis <= nowMillis }
+            }
+            val query = searchQuery.trim()
+            return if (query.isEmpty()) {
+                base
+            } else {
+                base.filter {
+                    it.question.contains(query, ignoreCase = true) ||
+                        it.answer.contains(query, ignoreCase = true)
+                }
+            }
+        }
+}
+
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+    private val repository: FlashcardRepository
+    private val reminderPreferences: ReminderPreferences
+    private val rewardPreferences: RewardPreferences
+
+    private val _showSplash = MutableStateFlow(true)
+    private val _showIntroStory = MutableStateFlow(false)
+    private val _remindersDeniedFollowup = MutableStateFlow(false)
+    private val initialCachedSpecies: CreatureSpecies? = readCachedSpecies(application)
+    private val initialCachedHatched: Boolean = readCachedHasHatched(application)
+    private val initialCachedStage: Int = readCachedStage(application)
+    private val splashGreeting: String = pickFreshSplashMessage(
+        app = application,
+        species = initialCachedSpecies,
+        hasHatched = initialCachedHatched
+    )
+
+    private val _selectedTab = MutableStateFlow(MainTab.BOX)
+    private val _cardsFilter = MutableStateFlow(CardsFilter.ALL)
+    private val _searchQuery = MutableStateFlow("")
+    private val _reviewSession = MutableStateFlow<ReviewSessionState?>(null)
+    private val _nowMillis = MutableStateFlow(System.currentTimeMillis())
+
+    private val _streakEncouragement = MutableStateFlow<String?>(null)
+    private val _lastStarFeed = MutableStateFlow<StarFeedEvent?>(null)
+    private val _pendingEvolution = MutableStateFlow<EvolutionDialogState?>(null)
+    private val _pendingAchievement = MutableStateFlow<AchievementId?>(null)
+    private val _welcomeBackGiftCoins = MutableStateFlow(0)
+    private val _customHomeBubble = MutableStateFlow<String?>(null)
+    private val _homeCue = MutableStateFlow(GeeAnimationCue.IDLE)
+    private val _homeCueTriggerId = MutableStateFlow(0L)
+    private val _shopReactionText = MutableStateFlow<String?>(null)
+    private val _cheekyReactionBanner = MutableStateFlow<CheekyReactionBannerEvent?>(null)
+
+    private var lastShopQuote: String? = null
+    private var inMemoryCheekyState: CheekyTrackerState? = null
+    private val inMemoryLineDecks: MutableMap<String, LinePoolState> = mutableMapOf()
+    private val reviewPersistMutex = Mutex()
+    private var cheekyAutoDismissJob: Job? = null
+    private var isForeground: Boolean = true
+
+    private val navSubFlow = combine(
+        _showSplash,
+        _selectedTab,
+        _cardsFilter,
+        _searchQuery,
+        _reviewSession
+    ) { showSplash, tab, filter, query, session ->
+        NavUiSubState(
+            showSplash = showSplash,
+            showIntroStory = false,
+            remindersDeniedFollowup = false,
+            selectedTab = tab,
+            cardsFilter = filter,
+            searchQuery = query,
+            reviewSession = session,
+            nowMillis = System.currentTimeMillis()
+        )
+    }.combine(_nowMillis) { nav, now ->
+        nav.copy(nowMillis = now)
+    }.combine(_showIntroStory) { nav, showIntro ->
+        nav.copy(showIntroStory = showIntro)
+    }.combine(_remindersDeniedFollowup) { nav, declined ->
+        nav.copy(remindersDeniedFollowup = declined)
+    }
+
+    private val creatureSubFlow = combine(
+        _streakEncouragement,
+        _lastStarFeed,
+        _pendingEvolution,
+        _pendingAchievement,
+        _welcomeBackGiftCoins
+    ) { streak, starFeed, evolution, achievement, giftCoins ->
+        InteractiveCreatureSubState(
+            streakEncouragement = streak,
+            lastStarFeed = starFeed,
+            pendingEvolution = evolution,
+            pendingAchievement = achievement,
+            welcomeBackGiftCoins = giftCoins,
+            customHomeBubble = null,
+            homeCue = GeeAnimationCue.IDLE,
+            homeCueTriggerId = 0L,
+            shopReactionText = null,
+            cheekyReactionBanner = null
+        )
+    }.combine(
+        combine(_customHomeBubble, _homeCue, _homeCueTriggerId, _shopReactionText) { bubble, cue, tid, shop ->
+            listOf(bubble, cue, tid, shop)
+        }
+    ) { base, extras ->
+        base.copy(
+            customHomeBubble = extras[0] as String?,
+            homeCue = extras[1] as GeeAnimationCue,
+            homeCueTriggerId = extras[2] as Long,
+            shopReactionText = extras[3] as String?
+        )
+    }.combine(_cheekyReactionBanner) { base, banner ->
+        base.copy(cheekyReactionBanner = banner)
+    }
+
+    init {
+        val db = G5Database.getInstance(application)
+        repository = FlashcardRepository(db.flashcardDao())
+        reminderPreferences = ReminderPreferences(application)
+        rewardPreferences = RewardPreferences(application)
+
+        NotificationHelper.ensureChannel(application)
+        viewModelScope.launch {
+            val settings = reminderPreferences.getSettings()
+            val rewardState = rewardPreferences.getRewardState()
+            if (inMemoryCheekyState == null) {
+                inMemoryCheekyState = rewardState.cheekyTrackerState
+            }
+            rewardState.linePoolDecks.forEach { (key, deck) ->
+                if (key !in inMemoryLineDecks) {
+                    inMemoryLineDecks[key] = deck
+                }
+            }
+            val activeSpecies = rewardState.chosenSpecies
+            val hasHatched = RewardEngine.stageForStars(rewardState.totalStars).stage >= 2
+            val currentStage = RewardEngine.stageForStars(rewardState.totalStars).stage
+            if (activeSpecies != null) {
+                cacheSpeciesState(application, activeSpecies, hasHatched, currentStage)
+            }
+
+            FeedbackManager.playSplashSound(
+                species = if (hasHatched) activeSpecies else null,
+                enabled = settings.soundEnabled
+            )
+            if (settings.enabled) {
+                ReminderScheduler.scheduleDailyReminder(application, settings.hour, settings.minute)
+                ReminderScheduler.syncNextDueAlarmFromDatabase(application)
+            }
+            val openResult = rewardPreferences.recordAppOpen(currentLocalEpochDay())
+            val tutorial = rewardState.tutorialState
+            val isBrandNewUser = !rewardState.hasSeenIntroStory &&
+                activeSpecies == null &&
+                !tutorial.completed &&
+                !tutorial.skipped &&
+                !tutorial.isActive
+
+            if (tutorial.isActive) {
+                val recoveredStep = when {
+                    tutorial.currentStep == TutorialStep.CHOOSE_EGG && activeSpecies != null ->
+                        TutorialStep.CREATE_CARD
+                    tutorial.currentStep in listOf(
+                        TutorialStep.RATING_HARD,
+                        TutorialStep.RATING_MEDIUM,
+                        TutorialStep.RATING_EASY,
+                        TutorialStep.RATING_TRY
+                    ) -> {
+                        if (repository.getDueCountNow() > 0) TutorialStep.FIRST_REVIEW else TutorialStep.CREATE_CARD
+                    }
+                    else -> tutorial.currentStep
+                }
+                if (recoveredStep != tutorial.currentStep) {
+                    rewardPreferences.setTutorialProgress(active = true, step = recoveredStep)
+                }
+            }
+
+            delay(1850L)
+            _showSplash.value = false
+            if (isBrandNewUser) {
+                _showIntroStory.value = true
+                FeedbackManager.playEggHeartbeatSound(null, settings.soundEnabled)
+                FeedbackManager.vibrateLight(application, settings.vibrationEnabled)
+            } else if (tutorial.isActive) {
+                FeedbackManager.playLibrarianStepSound(settings.soundEnabled)
+            }
+            syncBackgroundMusic(settings)
+
+            if (activeSpecies != null && openResult.welcomeBackGiftCoins > 0) {
+                if (hasHatched) {
+                    FeedbackManager.playCreatureHappyChirp(activeSpecies, settings.soundEnabled)
+                } else {
+                    FeedbackManager.playEggHeartbeatSound(activeSpecies, settings.soundEnabled)
+                }
+                _welcomeBackGiftCoins.value = openResult.welcomeBackGiftCoins
+            }
+        }
+
+        // Periodic refresh every 15s so 20-minute Hard cards become due on-screen automatically
+        viewModelScope.launch {
+            while (true) {
+                delay(15_000L)
+                _nowMillis.value = System.currentTimeMillis()
+            }
+        }
+    }
+
+    val uiState: StateFlow<MainUiState> = combine(
+        repository.allCards,
+        reminderPreferences.settingsFlow,
+        rewardPreferences.rewardStateFlow,
+        navSubFlow,
+        creatureSubFlow
+    ) { cards, reminder, reward, nav, interactive ->
+        val now = nav.nowMillis
+        val todayEpochDay = currentLocalEpochDay(now)
+        val activeStreak = RewardEngine.effectiveStreak(
+            storedStreak = reward.storedStreak,
+            lastReviewEpochDay = reward.lastReviewEpochDay,
+            todayEpochDay = todayEpochDay
+        )
+        val progress = RewardEngine.computeCreatureProgress(
+            totalStars = reward.totalStars,
+            coins = reward.coins,
+            totalCardsReviewed = reward.totalCardsReviewed
+        )
+        val mood = RewardEngine.computeMood(
+            lastReviewEpochDay = reward.lastReviewEpochDay,
+            lastOpenedEpochDay = reward.lastOpenedEpochDay,
+            todayEpochDay = todayEpochDay
+        )
+
+        val species = reward.chosenSpecies
+        val defaultBubble = when {
+            species == null -> "توی جعبه‌ی چوبیِ جی ۵ منتظرتیم!"
+            progress.currentStage.stage <= 1 ->
+                "${species.eggTitlePersian} در جعبه‌ی جی ۵ می‌لرزد و می‌درخشد! ✨"
+            mood == GeeMood.SLEEPY ->
+                StoryCatalog.voiceFor(species).sleepyLines.first()
+            else ->
+                StoryCatalog.voiceFor(species).tapLines.first()
+        }
+
+        val newCardsCount = cards.count { it.reviewCount == 0 }
+        val due = cards.filter { it.dueAtMillis <= now }
+            .sortedWith(
+                compareBy<FlashcardEntity> { if (it.reviewCount == 0) 0 else 1 }
+                    .thenBy { it.dueAtMillis }
+                    .thenBy { it.createdAtMillis }
+            )
+        val nextUpcomingDue = cards.filter { it.dueAtMillis > now }
+            .minOfOrNull { it.dueAtMillis }
+
+        MainUiState(
+            showSplash = nav.showSplash,
+            splashMessage = splashGreeting,
+            isLoading = false,
+            selectedTab = nav.selectedTab,
+            chosenSpecies = species,
+            creatureName = reward.creatureName,
+            allCards = cards,
+            newCardsCount = newCardsCount,
+            dueCards = due,
+            nextUpcomingDueAtMillis = nextUpcomingDue,
+            cardsFilter = nav.cardsFilter,
+            searchQuery = nav.searchQuery,
+            nowMillis = now,
+            reviewSession = nav.reviewSession,
+            reminderSettings = reminder,
+            creatureProgress = progress,
+            geeMood = mood,
+            unlockedItemIds = reward.unlockedItemIds,
+            unlockedAchievementIds = reward.unlockedAchievementIds,
+            equippedLoadout = reward.equippedLoadout,
+            currentStreak = activeStreak,
+            streakEncouragement = interactive.streakEncouragement,
+            homeGeeMessage = interactive.customHomeBubble ?: defaultBubble,
+            homeGeeCue = interactive.homeCue,
+            homeGeeCueTriggerId = interactive.homeCueTriggerId,
+            lastStarFeed = interactive.lastStarFeed,
+            pendingEvolution = interactive.pendingEvolution,
+            pendingAchievement = interactive.pendingAchievement,
+            welcomeBackGiftCoins = interactive.welcomeBackGiftCoins,
+            shopReactionText = interactive.shopReactionText,
+            cheekyReactionBanner = interactive.cheekyReactionBanner,
+            cheekyTrackerState = inMemoryCheekyState ?: reward.cheekyTrackerState,
+            showIntroStory = nav.showIntroStory,
+            tutorialState = reward.tutorialState.copy(remindersDeniedFollowup = nav.remindersDeniedFollowup)
+        ).also {
+            reward.linePoolDecks.forEach { (key, persistedDeck) ->
+                if (key !in inMemoryLineDecks) {
+                    inMemoryLineDecks[key] = persistedDeck
+                }
+            }
+        }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = MainUiState(
+            splashMessage = splashGreeting,
+            chosenSpecies = initialCachedSpecies,
+            creatureProgress = RewardEngine.computeCreatureProgress(
+                totalStars = if (initialCachedHatched) com.example.domain.RewardConfig.STAGE_2_BABY_STARS else 0,
+                coins = 0,
+                totalCardsReviewed = 0
+            ).let { base ->
+                if (initialCachedHatched && initialCachedStage >= 2) {
+                    val stageStars = com.example.domain.RewardConfig.CREATURE_STAGES
+                        .firstOrNull { it.stage == initialCachedStage }?.minStars ?: com.example.domain.RewardConfig.STAGE_2_BABY_STARS
+                    RewardEngine.computeCreatureProgress(stageStars, 0, 0)
+                } else {
+                    base
+                }
+            }
+        )
+    )
+
+    private fun readCachedSpecies(app: Application): CreatureSpecies? {
+        val prefs = app.getSharedPreferences("g5_splash_prefs", Context.MODE_PRIVATE)
+        return CreatureSpecies.fromId(prefs.getString("last_species_id", null))
+    }
+
+    private fun readCachedHasHatched(app: Application): Boolean {
+        val prefs = app.getSharedPreferences("g5_splash_prefs", Context.MODE_PRIVATE)
+        return prefs.getBoolean("last_has_hatched", false)
+    }
+
+    private fun readCachedStage(app: Application): Int {
+        val prefs = app.getSharedPreferences("g5_splash_prefs", Context.MODE_PRIVATE)
+        return prefs.getInt("last_stage", 1)
+    }
+
+    private fun cacheSpeciesState(
+        app: Application,
+        species: CreatureSpecies,
+        hasHatched: Boolean,
+        stage: Int
+    ) {
+        app.getSharedPreferences("g5_splash_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .putString("last_species_id", species.id)
+            .putBoolean("last_has_hatched", hasHatched)
+            .putInt("last_stage", stage)
+            .apply()
+    }
+
+    private fun pickFreshSplashMessage(
+        app: Application,
+        species: CreatureSpecies?,
+        hasHatched: Boolean
+    ): String {
+        val pool = when {
+            species != null && hasHatched -> StoryCatalog.voiceFor(species).loadingMessages
+            species != null -> StoryCatalog.EGG_LOADING_MESSAGES
+            else -> StoryCatalog.NEUTRAL_LOADING_MESSAGES
+        }
+        val prefs = app.getSharedPreferences("g5_splash_prefs", Context.MODE_PRIVATE)
+        val lastText = prefs.getString("last_message_text", null)
+        val chosen = StoryCatalog.pickRandomLine(pool, lastText)
+        prefs.edit().putString("last_message_text", chosen).apply()
+        return chosen
+    }
+
+    private fun syncBackgroundMusic(settings: ReminderSettings = uiState.value.reminderSettings) {
+        val shouldPlay = isForeground &&
+            settings.bgMusicEnabled &&
+            !_showSplash.value &&
+            !_showIntroStory.value &&
+            uiState.value.chosenSpecies != null &&
+            _reviewSession.value == null &&
+            (_selectedTab.value == MainTab.BOX || _selectedTab.value == MainTab.SETTINGS)
+        FeedbackManager.setBackgroundMusicActive(shouldPlay)
+    }
+
+    fun onForegroundStateChanged(foreground: Boolean) {
+        isForeground = foreground
+        if (foreground) {
+            refreshNow()
+        }
+        syncBackgroundMusic()
+    }
+
+    override fun onCleared() {
+        FeedbackManager.setBackgroundMusicActive(false)
+        super.onCleared()
+    }
+
+    fun triggerButtonHaptic() {
+        val appContext = getApplication<Application>()
+        FeedbackManager.vibrateLight(
+            context = appContext,
+            enabled = uiState.value.reminderSettings.vibrationEnabled
+        )
+    }
+
+    fun refreshNow() {
+        _nowMillis.value = System.currentTimeMillis()
+    }
+
+    fun inspectEgg(species: CreatureSpecies) {
+        val appContext = getApplication<Application>()
+        val settings = uiState.value.reminderSettings
+        FeedbackManager.playEggHeartbeatSound(species, settings.soundEnabled)
+        FeedbackManager.vibrateEggHeartbeat(appContext, species, settings.vibrationEnabled)
+    }
+
+    fun confirmChosenEgg(species: CreatureSpecies) {
+        val appContext = getApplication<Application>()
+        val state = uiState.value
+        val settings = state.reminderSettings
+        val inEggTutorial = state.tutorialState.isActive && state.tutorialState.currentStep == TutorialStep.CHOOSE_EGG
+        cacheSpeciesState(appContext, species, hasHatched = false, stage = 1)
+        FeedbackManager.playEggHeartbeatSound(species, settings.soundEnabled)
+        FeedbackManager.vibrateEggHeartbeat(appContext, species, settings.vibrationEnabled)
+        _homeCue.value = GeeAnimationCue.HEARTBEAT
+        _homeCueTriggerId.value = System.nanoTime()
+        viewModelScope.launch {
+            rewardPreferences.chooseEggSpecies(species)
+            if (inEggTutorial) {
+                rewardPreferences.setTutorialProgress(active = true, step = TutorialStep.CREATE_CARD)
+                FeedbackManager.playLibrarianStepSound(settings.soundEnabled)
+            }
+            syncBackgroundMusic(settings)
+        }
+    }
+
+    fun selectTab(tab: MainTab) {
+        triggerButtonHaptic()
+        _selectedTab.value = tab
+        if (tab != MainTab.COLLECTION) {
+            _shopReactionText.value = null
+        }
+        syncBackgroundMusic()
+    }
+
+    fun onTapGee() {
+        val state = uiState.value
+        val species = state.chosenSpecies ?: return
+        val appContext = getApplication<Application>()
+        val soundEnabled = state.reminderSettings.soundEnabled
+        val vibrationEnabled = state.reminderSettings.vibrationEnabled
+        val stage = state.creatureProgress.currentStage.stage
+        val voice = StoryCatalog.voiceFor(species)
+
+        if (stage <= 1) {
+            FeedbackManager.playEggHeartbeatSound(species, soundEnabled)
+            FeedbackManager.vibrateEggHeartbeat(appContext, species, vibrationEnabled)
+            _homeCue.value = GeeAnimationCue.HEARTBEAT
+            _homeCueTriggerId.value = System.nanoTime()
+            _customHomeBubble.value = "${species.eggTitlePersian}: ${species.eggHintPersian}"
+        } else {
+            if (state.geeMood == GeeMood.SLEEPY) {
+                FeedbackManager.playCreatureSleepyChirp(species, soundEnabled)
+                _customHomeBubble.value = StoryCatalog.pickRandomLine(voice.sleepyLines, _customHomeBubble.value)
+            } else {
+                FeedbackManager.playCreatureTapSound(species, soundEnabled)
+                _customHomeBubble.value = StoryCatalog.pickRandomLine(voice.tapLines, _customHomeBubble.value)
+            }
+            FeedbackManager.vibrateLight(appContext, vibrationEnabled)
+            _homeCue.value = GeeAnimationCue.GIGGLE
+            _homeCueTriggerId.value = System.nanoTime()
+        }
+    }
+
+    fun dismissWelcomeBackGift() {
+        triggerButtonHaptic()
+        _welcomeBackGiftCoins.value = 0
+    }
+
+    fun dismissEvolutionWithName(enteredName: String?) {
+        triggerButtonHaptic()
+        viewModelScope.launch {
+            if (!enteredName.isNullOrBlank()) {
+                rewardPreferences.setCreatureName(enteredName)
+            }
+            _pendingEvolution.value = null
+        }
+    }
+
+    fun dismissAchievementDialog() {
+        triggerButtonHaptic()
+        _pendingAchievement.value = null
+    }
+
+    fun updateFilter(filter: CardsFilter) {
+        triggerButtonHaptic()
+        _cardsFilter.value = filter
+    }
+
+    fun updateSearchQuery(query: String) {
+        _searchQuery.value = query
+    }
+
+    fun startDueReviewSession() {
+        triggerButtonHaptic()
+        refreshNow()
+        val now = System.currentTimeMillis()
+        val due = uiState.value.allCards.filter { it.dueAtMillis <= now }
+            .sortedWith(
+                compareBy<FlashcardEntity> { if (it.reviewCount == 0) 0 else 1 }
+                    .thenBy { it.dueAtMillis }
+                    .thenBy { it.createdAtMillis }
+            )
+        if (due.isEmpty()) return
+        _lastStarFeed.value = null
+        cheekyAutoDismissJob?.cancel()
+        _cheekyReactionBanner.value = null
+        _reviewSession.value = ReviewSessionState(
+            queue = due,
+            questionShownAtMillis = now
+        )
+        syncBackgroundMusic()
+    }
+
+    fun revealAnswer() {
+        val state = uiState.value
+        val settings = state.reminderSettings
+        val appContext = getApplication<Application>()
+        FeedbackManager.vibrateLight(appContext, settings.vibrationEnabled)
+        FeedbackManager.playCardFlipSound(settings.soundEnabled)
+        val now = System.currentTimeMillis()
+        _reviewSession.update { current ->
+            if (current == null) {
+                null
+            } else if (current.isAnswerRevealed) {
+                current
+            } else {
+                val duration = (now - current.questionShownAtMillis).coerceAtLeast(0L)
+                current.copy(
+                    isAnswerRevealed = true,
+                    revealDurationMs = duration
+                )
+            }
+        }
+        if (state.tutorialState.isActive && state.tutorialState.currentStep == TutorialStep.FIRST_REVIEW) {
+            viewModelScope.launch {
+                rewardPreferences.setTutorialProgress(active = true, step = TutorialStep.RATING_HARD)
+                FeedbackManager.playLibrarianStepSound(settings.soundEnabled)
+            }
+        }
+    }
+
+    fun rateCurrentCard(rating: ReviewRating) {
+        val session = _reviewSession.value ?: return
+        val card = session.currentCard ?: return
+        val appContext = getApplication<Application>()
+        val state = uiState.value
+        val settings = state.reminderSettings
+        val species = state.chosenSpecies
+        val earnedStars = RewardEngine.starsForRating(rating)
+        val preHatch = state.creatureProgress.currentStage.stage <= 1
+        val isTutorialReview = state.tutorialState.isActive &&
+            state.tutorialState.currentStep == TutorialStep.RATING_TRY
+
+        var updatedCheekyState: CheekyTrackerState? = null
+        var updatedPoolKey: String? = null
+        var updatedPoolState: LinePoolState? = null
+
+        if (isTutorialReview) {
+            FeedbackManager.vibrateEatStar(appContext, settings.vibrationEnabled)
+            FeedbackManager.playEatStarSound(species, settings.soundEnabled)
+            cheekyAutoDismissJob?.cancel()
+            _cheekyReactionBanner.value = null
+        } else {
+            val currentTracker = inMemoryCheekyState ?: state.cheekyTrackerState
+            val cheekyEval = CheekyTeaseEngine.evaluateReview(
+                state = currentTracker,
+                rating = rating,
+                teasingEnabled = settings.teasingEnabled
+            )
+            inMemoryCheekyState = cheekyEval.updatedState
+            updatedCheekyState = cheekyEval.updatedState
+
+            val isTease = cheekyEval.reactionType == CheekyReactionType.TEASE
+            val poolKey = StoryCatalog.poolKeyFor(species, isEgg = preHatch, isTease = isTease)
+            val pool = if (isTease) {
+                StoryCatalog.teasePoolFor(species, isEgg = preHatch)
+            } else {
+                StoryCatalog.normalPoolFor(species, isEgg = preHatch)
+            }
+            val pickResult = StoryCatalog.pickFromDeck(
+                pool = pool,
+                deckState = inMemoryLineDecks[poolKey] ?: LinePoolState()
+            )
+            inMemoryLineDecks[poolKey] = pickResult.nextState
+            updatedPoolKey = poolKey
+            updatedPoolState = pickResult.nextState
+
+            val bannerId = System.nanoTime()
+            if (isTease) {
+                FeedbackManager.vibrateCheekyDoubleTap(appContext, settings.vibrationEnabled)
+                FeedbackManager.playCreatureTeaseSound(species, isEgg = preHatch, enabled = settings.soundEnabled)
+            } else {
+                FeedbackManager.vibrateLight(appContext, settings.vibrationEnabled)
+                FeedbackManager.playCreatureNormalLineSound(species, isEgg = preHatch, enabled = settings.soundEnabled)
+            }
+
+            _cheekyReactionBanner.value = CheekyReactionBannerEvent(
+                id = bannerId,
+                type = cheekyEval.reactionType,
+                message = pickResult.line,
+                isEgg = preHatch
+            )
+            cheekyAutoDismissJob?.cancel()
+            cheekyAutoDismissJob = viewModelScope.launch {
+                delay(3100L)
+                if (_cheekyReactionBanner.value?.id == bannerId) {
+                    _cheekyReactionBanner.value = null
+                }
+            }
+        }
+
+        val nextIndex = session.currentIndex + 1
+        val isDone = nextIndex >= session.queue.size
+
+        _lastStarFeed.value = StarFeedEvent(
+            id = System.nanoTime(),
+            starsEarned = earnedStars,
+            rating = rating
+        )
+
+        viewModelScope.launch {
+            val rewardResult = reviewPersistMutex.withLock {
+                repository.submitReview(card, rating)
+                val now = System.currentTimeMillis()
+                val res = rewardPreferences.recordReview(
+                    rating = rating,
+                    todayEpochDay = currentLocalEpochDay(now),
+                    updatedCheekyState = updatedCheekyState,
+                    updatedPoolKey = updatedPoolKey,
+                    updatedPoolState = updatedPoolState,
+                    isTutorialReview = isTutorialReview
+                )
+                _nowMillis.value = now
+                res
+            }
+            if (species != null) {
+                cacheSpeciesState(
+                    appContext,
+                    species,
+                    hasHatched = rewardResult.newStage.stage >= 2,
+                    stage = rewardResult.newStage.stage
+                )
+            }
+            _customHomeBubble.value = null
+
+            if (rewardResult.streakEncouragementPersian != null && !isTutorialReview) {
+                _streakEncouragement.value = rewardResult.streakEncouragementPersian
+            }
+
+            if (settings.enabled) {
+                ReminderScheduler.syncNextDueAlarmFromDatabase(appContext)
+            }
+
+            if (isTutorialReview) {
+                // Let user watch the memory star fly into the egg before stepping back to Home
+                delay(760L)
+                _lastStarFeed.value = null
+                _reviewSession.value = null
+                _selectedTab.value = MainTab.BOX
+                rewardPreferences.setTutorialProgress(active = true, step = TutorialStep.STARS_AND_COINS)
+                FeedbackManager.playLibrarianStepSound(settings.soundEnabled)
+                syncBackgroundMusic(settings)
+            } else if (rewardResult.evolved) {
+                delay(320L)
+                _pendingEvolution.value = EvolutionDialogState(
+                    newStage = rewardResult.newStage,
+                    hatched = rewardResult.hatched
+                )
+                if (rewardResult.hatched) {
+                    FeedbackManager.playHatchSound(species, settings.soundEnabled)
+                } else {
+                    FeedbackManager.playLevelUpSound(settings.soundEnabled)
+                }
+                FeedbackManager.vibrateLevelUpCelebration(appContext, settings.vibrationEnabled)
+            } else if (rewardResult.newlyUnlockedAchievements.isNotEmpty()) {
+                delay(280L)
+                _pendingAchievement.value = rewardResult.newlyUnlockedAchievements.first()
+                FeedbackManager.playLevelUpSound(settings.soundEnabled)
+                FeedbackManager.vibrateLevelUpCelebration(appContext, settings.vibrationEnabled)
+            } else if (isDone) {
+                delay(260L)
+                FeedbackManager.playSuccessSound(settings.soundEnabled)
+            }
+        }
+
+        _reviewSession.value = session.copy(
+            currentIndex = nextIndex,
+            isAnswerRevealed = false,
+            questionShownAtMillis = System.currentTimeMillis(),
+            revealDurationMs = Long.MAX_VALUE,
+            reviewedCount = session.reviewedCount + 1,
+            hardCount = session.hardCount + if (rating == ReviewRating.HARD) 1 else 0,
+            mediumCount = session.mediumCount + if (rating == ReviewRating.MEDIUM) 1 else 0,
+            easyCount = session.easyCount + if (rating == ReviewRating.EASY) 1 else 0,
+            starsEarnedInSession = session.starsEarnedInSession + earnedStars,
+            isCompleted = isDone
+        )
+    }
+
+    fun closeReviewSession() {
+        triggerButtonHaptic()
+        refreshNow()
+        cheekyAutoDismissJob?.cancel()
+        _cheekyReactionBanner.value = null
+        _lastStarFeed.value = null
+        _reviewSession.value = null
+        syncBackgroundMusic()
+    }
+
+    fun buyShopItem(item: CollectibleItem, onMessage: (String) -> Unit) {
+        val appContext = getApplication<Application>()
+        val state = uiState.value
+        val settings = state.reminderSettings
+        val species = state.chosenSpecies ?: CreatureSpecies.SPARK
+        viewModelScope.launch {
+            when (rewardPreferences.buyItem(item)) {
+                BuyItemOutcome.SUCCESS -> {
+                    FeedbackManager.playBuyItemSound(settings.soundEnabled)
+                    FeedbackManager.vibrateLight(appContext, settings.vibrationEnabled)
+                    val quote = StoryCatalog.pickRandomLine(
+                        StoryCatalog.voiceFor(species).shoppingLines,
+                        lastShopQuote
+                    )
+                    lastShopQuote = quote
+                    _shopReactionText.value = quote
+                    onMessage("«${item.namePersian}» خریداری و آماده شد!")
+                }
+                BuyItemOutcome.NOT_ENOUGH_COINS -> {
+                    FeedbackManager.vibrateLight(appContext, settings.vibrationEnabled)
+                    onMessage("سکه کافی نداری! با مرور کارت‌های بیشتر سکه جمع کن.")
+                }
+                BuyItemOutcome.ALREADY_OWNED -> {
+                    rewardPreferences.toggleOrEquipItem(item)
+                }
+                BuyItemOutcome.ACHIEVEMENT_LOCKED -> {
+                    onMessage("این آیتم با تکمیل دستاورد ویژه باز می‌شود!")
+                }
+            }
+        }
+    }
+
+    fun toggleEquipItem(item: CollectibleItem) {
+        triggerButtonHaptic()
+        viewModelScope.launch {
+            rewardPreferences.toggleOrEquipItem(item)
+        }
+    }
+
+    fun dismissStreakEncouragement() {
+        _streakEncouragement.value = null
+    }
+
+    fun addFlashcard(question: String, answer: String) {
+        triggerButtonHaptic()
+        val state = uiState.value
+        val inCreateTutorial = state.tutorialState.isActive &&
+            state.tutorialState.currentStep == TutorialStep.CREATE_CARD
+        viewModelScope.launch {
+            repository.addFlashcard(question, answer)
+            _nowMillis.value = System.currentTimeMillis()
+            if (inCreateTutorial) {
+                rewardPreferences.setTutorialProgress(active = true, step = TutorialStep.FIRST_REVIEW)
+                FeedbackManager.playLibrarianStepSound(state.reminderSettings.soundEnabled)
+            }
+        }
+    }
+
+    fun addTutorialSampleCards() {
+        triggerButtonHaptic()
+        val state = uiState.value
+        val inCreateTutorial = state.tutorialState.isActive &&
+            state.tutorialState.currentStep == TutorialStep.CREATE_CARD
+        viewModelScope.launch {
+            TutorialCatalog.SAMPLE_CARDS.forEach { sample ->
+                repository.addFlashcard(sample.question, sample.answer)
+            }
+            _nowMillis.value = System.currentTimeMillis()
+            if (inCreateTutorial) {
+                rewardPreferences.setTutorialProgress(active = true, step = TutorialStep.FIRST_REVIEW)
+                FeedbackManager.playLibrarianStepSound(state.reminderSettings.soundEnabled)
+            }
+        }
+    }
+
+    fun completeIntroStoryAndStartTutorial() {
+        val appContext = getApplication<Application>()
+        val state = uiState.value
+        val settings = state.reminderSettings
+        FeedbackManager.vibrateLight(appContext, settings.vibrationEnabled)
+        FeedbackManager.playLibrarianStepSound(settings.soundEnabled)
+        _showIntroStory.value = false
+        val firstStep = if (state.chosenSpecies == null) {
+            TutorialStep.CHOOSE_EGG
+        } else {
+            TutorialStep.WELCOME
+        }
+        viewModelScope.launch {
+            rewardPreferences.markIntroStorySeen()
+            rewardPreferences.setTutorialProgress(active = true, step = firstStep)
+            syncBackgroundMusic(settings)
+        }
+    }
+
+    fun advanceTutorialFromWelcome() {
+        val appContext = getApplication<Application>()
+        val state = uiState.value
+        val settings = state.reminderSettings
+        FeedbackManager.vibrateLight(appContext, settings.vibrationEnabled)
+        FeedbackManager.playLibrarianStepSound(settings.soundEnabled)
+        val next = TutorialCatalog.nextStepAfter(
+            current = TutorialStep.WELCOME,
+            hasChosenEgg = state.chosenSpecies != null
+        ) ?: TutorialStep.CREATE_CARD
+        viewModelScope.launch {
+            rewardPreferences.setTutorialProgress(active = true, step = next)
+        }
+    }
+
+    fun onTutorialRatingExplainStepTap() {
+        val appContext = getApplication<Application>()
+        val state = uiState.value
+        val current = state.tutorialState.currentStep
+        val next = when (current) {
+            TutorialStep.RATING_HARD -> TutorialStep.RATING_MEDIUM
+            TutorialStep.RATING_MEDIUM -> TutorialStep.RATING_EASY
+            TutorialStep.RATING_EASY -> TutorialStep.RATING_TRY
+            else -> return
+        }
+        FeedbackManager.vibrateLight(appContext, state.reminderSettings.vibrationEnabled)
+        FeedbackManager.playLibrarianStepSound(state.reminderSettings.soundEnabled)
+        viewModelScope.launch {
+            rewardPreferences.setTutorialProgress(active = true, step = next)
+        }
+    }
+
+    fun advanceTutorialFromTarget(expectedCurrent: TutorialStep) {
+        val appContext = getApplication<Application>()
+        val state = uiState.value
+        val tutorial = state.tutorialState
+        if (!tutorial.isActive || tutorial.currentStep != expectedCurrent) return
+        val next = TutorialCatalog.nextStepAfter(
+            current = expectedCurrent,
+            hasChosenEgg = state.chosenSpecies != null
+        ) ?: return
+        viewModelScope.launch {
+            if (next == TutorialStep.FINISH) {
+                rewardPreferences.claimTutorialWelcomeGift(TutorialCatalog.TUTORIAL_WELCOME_GIFT_COINS)
+                _selectedTab.value = MainTab.BOX
+                rewardPreferences.setTutorialProgress(active = true, step = TutorialStep.FINISH)
+                FeedbackManager.playTutorialCelebrationSound(state.reminderSettings.soundEnabled)
+                FeedbackManager.vibrateLevelUpCelebration(appContext, state.reminderSettings.vibrationEnabled)
+            } else {
+                rewardPreferences.setTutorialProgress(active = true, step = next)
+                FeedbackManager.playLibrarianStepSound(state.reminderSettings.soundEnabled)
+                FeedbackManager.vibrateLight(appContext, state.reminderSettings.vibrationEnabled)
+            }
+        }
+    }
+
+    fun onTutorialReminderChoice(enable: Boolean) {
+        val appContext = getApplication<Application>()
+        val state = uiState.value
+        val settings = state.reminderSettings
+        if (enable) {
+            _remindersDeniedFollowup.value = false
+            updateReminderSettings(enabled = true, hour = settings.hour, minute = settings.minute)
+            viewModelScope.launch {
+                rewardPreferences.setTutorialProgress(active = true, step = TutorialStep.TOUR_CREATURE)
+                FeedbackManager.playLibrarianStepSound(settings.soundEnabled)
+            }
+        } else {
+            FeedbackManager.vibrateLight(appContext, settings.vibrationEnabled)
+            FeedbackManager.playLibrarianStepSound(settings.soundEnabled)
+            _remindersDeniedFollowup.value = true
+        }
+    }
+
+    fun continueTutorialAfterReminderDecline() {
+        val appContext = getApplication<Application>()
+        val settings = uiState.value.reminderSettings
+        FeedbackManager.vibrateLight(appContext, settings.vibrationEnabled)
+        FeedbackManager.playLibrarianStepSound(settings.soundEnabled)
+        _remindersDeniedFollowup.value = false
+        viewModelScope.launch {
+            rewardPreferences.setTutorialProgress(active = true, step = TutorialStep.TOUR_CREATURE)
+        }
+    }
+
+    fun finishTutorial() {
+        val appContext = getApplication<Application>()
+        val settings = uiState.value.reminderSettings
+        FeedbackManager.vibrateLight(appContext, settings.vibrationEnabled)
+        FeedbackManager.playSuccessSound(settings.soundEnabled)
+        _remindersDeniedFollowup.value = false
+        _selectedTab.value = MainTab.BOX
+        viewModelScope.launch {
+            rewardPreferences.setTutorialProgress(
+                active = false,
+                step = TutorialStep.FINISH,
+                completed = true
+            )
+            syncBackgroundMusic(settings)
+        }
+    }
+
+    fun skipTutorial() {
+        val appContext = getApplication<Application>()
+        val state = uiState.value
+        FeedbackManager.vibrateLight(appContext, state.reminderSettings.vibrationEnabled)
+        _showIntroStory.value = false
+        _remindersDeniedFollowup.value = false
+        viewModelScope.launch {
+            rewardPreferences.markIntroStorySeen()
+            rewardPreferences.setTutorialProgress(
+                active = false,
+                step = state.tutorialState.currentStep,
+                skipped = true
+            )
+            syncBackgroundMusic(state.reminderSettings)
+        }
+    }
+
+    fun replayTutorial() {
+        val appContext = getApplication<Application>()
+        val settings = uiState.value.reminderSettings
+        FeedbackManager.vibrateLight(appContext, settings.vibrationEnabled)
+        FeedbackManager.playLibrarianStepSound(settings.soundEnabled)
+        _reviewSession.value = null
+        _remindersDeniedFollowup.value = false
+        _selectedTab.value = MainTab.BOX
+        viewModelScope.launch {
+            rewardPreferences.setTutorialProgress(
+                active = true,
+                step = TutorialStep.WELCOME
+            )
+            syncBackgroundMusic(settings)
+        }
+    }
+
+    fun onTutorialNudgeTap() {
+        val appContext = getApplication<Application>()
+        val settings = uiState.value.reminderSettings
+        FeedbackManager.vibrateLight(appContext, settings.vibrationEnabled)
+        FeedbackManager.playLibrarianNudgeSound(settings.soundEnabled)
+    }
+
+    fun onLibrarianTypeBlip(tickIndex: Int) {
+        FeedbackManager.playLibrarianTypeBlipSound(
+            tickIndex = tickIndex,
+            enabled = uiState.value.reminderSettings.soundEnabled
+        )
+    }
+
+    fun onLibrarianCelebrateSound() {
+        val appContext = getApplication<Application>()
+        val settings = uiState.value.reminderSettings
+        FeedbackManager.playTutorialCelebrationSound(settings.soundEnabled)
+        FeedbackManager.vibrateLevelUpCelebration(appContext, settings.vibrationEnabled)
+    }
+
+    fun dismissScreenHint(hintId: ScreenHintId) {
+        triggerButtonHaptic()
+        viewModelScope.launch {
+            rewardPreferences.markScreenHintSeen(hintId)
+        }
+    }
+
+    fun updateFlashcard(card: FlashcardEntity, question: String, answer: String) {
+        triggerButtonHaptic()
+        viewModelScope.launch {
+            repository.updateFlashcardContent(card, question, answer)
+        }
+    }
+
+    fun deleteFlashcard(id: Long) {
+        triggerButtonHaptic()
+        val appContext = getApplication<Application>()
+        viewModelScope.launch {
+            repository.deleteFlashcard(id)
+            if (uiState.value.reminderSettings.enabled) {
+                ReminderScheduler.syncNextDueAlarmFromDatabase(appContext)
+            }
+        }
+    }
+
+    fun setSoundEnabled(enabled: Boolean) {
+        val appContext = getApplication<Application>()
+        val state = uiState.value
+        FeedbackManager.vibrateLight(appContext, state.reminderSettings.vibrationEnabled)
+        if (enabled) {
+            val species = state.chosenSpecies
+            if (species != null && state.creatureProgress.currentStage.stage <= 1) {
+                FeedbackManager.playEggHeartbeatSound(species, enabled = true)
+            } else {
+                FeedbackManager.playCreatureHappyChirp(species, enabled = true)
+            }
+        }
+        viewModelScope.launch {
+            reminderPreferences.setSoundEnabled(enabled)
+        }
+    }
+
+    fun setVibrationEnabled(enabled: Boolean) {
+        val appContext = getApplication<Application>()
+        if (enabled) {
+            FeedbackManager.vibrateLight(appContext, enabled = true)
+        }
+        viewModelScope.launch {
+            reminderPreferences.setVibrationEnabled(enabled)
+        }
+    }
+
+    fun setBgMusicEnabled(enabled: Boolean) {
+        triggerButtonHaptic()
+        viewModelScope.launch {
+            reminderPreferences.setBgMusicEnabled(enabled)
+            syncBackgroundMusic(uiState.value.reminderSettings.copy(bgMusicEnabled = enabled))
+        }
+    }
+
+    fun setTeasingEnabled(enabled: Boolean) {
+        triggerButtonHaptic()
+        if (!enabled) {
+            cheekyAutoDismissJob?.cancel()
+            _cheekyReactionBanner.value = null
+        }
+        viewModelScope.launch {
+            reminderPreferences.setTeasingEnabled(enabled)
+        }
+    }
+
+    fun updateReminderSettings(enabled: Boolean, hour: Int, minute: Int) {
+        triggerButtonHaptic()
+        val context = getApplication<Application>()
+        viewModelScope.launch {
+            reminderPreferences.saveSettings(enabled, hour, minute)
+            if (enabled) {
+                ReminderScheduler.scheduleDailyReminder(context, hour, minute)
+                ReminderScheduler.syncNextDueAlarmFromDatabase(context)
+            } else {
+                ReminderScheduler.cancelDailyReminder(context)
+                ReminderScheduler.scheduleNextDueAlarm(context, null)
+            }
+        }
+    }
+
+    fun sendTestNotification() {
+        triggerButtonHaptic()
+        val context = getApplication<Application>()
+        val state = uiState.value
+        val settings = state.reminderSettings
+        viewModelScope.launch {
+            val dueCount = repository.getDueCountNow()
+            NotificationHelper.showReviewReminder(
+                context = context,
+                dueCount = dueCount,
+                species = state.chosenSpecies,
+                creatureName = state.creatureName,
+                hasHatched = state.creatureProgress.currentStage.stage >= 2,
+                isTest = true,
+                vibrationEnabled = settings.vibrationEnabled
+            )
+        }
+    }
+}

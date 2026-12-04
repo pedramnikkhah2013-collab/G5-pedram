@@ -1,0 +1,6 @@
+{
+  "name": "جعبه جی ۵",
+  "description": "اپلیکیشن یادگیری با جعبه لایتنر پنج‌خانه‌ای (جعبه جی ۵) با رابط کاربری فارسی و مرور زمان‌بندی‌شده آفلاین.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
