@@ -34,7 +34,11 @@ object FeedbackManager {
     @Volatile
     private var cachedBgMusicPcm: ShortArray? = null
 
+    private const val MAX_CONCURRENT_SFX_TRACKS = 2
+    private const val DUPLICATE_SFX_DEBOUNCE_MS = 85L
+
     private val pcmCache = ConcurrentHashMap<List<Note>, ShortArray>()
+    private val lastPlayedNoteAtMs = ConcurrentHashMap<List<Note>, Long>()
     private val activeSfxTracks = CopyOnWriteArraySet<AudioTrack>()
     private val activeSfxLock = Any()
     private var lastBlipTimeMs: Long = 0L
@@ -464,7 +468,7 @@ object FeedbackManager {
             lastBlipTimeMs = nowMs
             val notes = typeBlipNotesPool[tickIndex.mod(typeBlipNotesPool.size)]
             activeBlipJob?.cancel()
-            activeBlipJob = playNotesAsync(notes)
+            activeBlipJob = playNotesAsync(notes, isTypeBlip = true)
         }
     }
 
@@ -628,7 +632,15 @@ object FeedbackManager {
         }
     }
 
-    private fun playNotesAsync(notes: List<Note>): Job {
+    private fun playNotesAsync(notes: List<Note>, isTypeBlip: Boolean = false): Job {
+        if (!isTypeBlip) {
+            val nowMs = System.currentTimeMillis()
+            val previousMs = lastPlayedNoteAtMs[notes] ?: 0L
+            if (nowMs - previousMs < DUPLICATE_SFX_DEBOUNCE_MS) {
+                return Job().apply { complete() }
+            }
+            lastPlayedNoteAtMs[notes] = nowMs
+        }
         return audioScope.launch {
             var track: AudioTrack? = null
             try {
@@ -651,7 +663,21 @@ object FeedbackManager {
                     .setTransferMode(AudioTrack.MODE_STATIC)
                     .build()
                 track = createdTrack
-                activeSfxTracks.add(createdTrack)
+                synchronized(activeSfxLock) {
+                    val excess = activeSfxTracks.size - (MAX_CONCURRENT_SFX_TRACKS - 1)
+                    if (excess > 0) {
+                        activeSfxTracks.take(excess).forEach { oldTrack ->
+                            activeSfxTracks.remove(oldTrack)
+                            runCatching {
+                                oldTrack.pause()
+                                oldTrack.flush()
+                                oldTrack.stop()
+                                oldTrack.release()
+                            }
+                        }
+                    }
+                    activeSfxTracks.add(createdTrack)
+                }
 
                 createdTrack.write(pcm, 0, pcm.size)
                 createdTrack.play()

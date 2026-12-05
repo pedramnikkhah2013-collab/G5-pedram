@@ -171,7 +171,9 @@ fun CollectionShopScreen(
                                 text = "${uiState.creatureProgress.coins.toPersianDigits()} سکه ذخیره شده برای بعد از باز شدن تخم",
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                maxLines = 2
                             )
                         }
                     }
@@ -544,6 +546,7 @@ private fun CollectibleItemRowCard(
                             shape = RoundedCornerShape(12.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                             modifier = Modifier
+                                .widthIn(min = 76.dp)
                                 .heightIn(min = 48.dp)
                                 .pressScale(equipInteraction, enabled = item.category != ItemCategory.BACKGROUND)
                         ) {
@@ -563,6 +566,7 @@ private fun CollectibleItemRowCard(
                             shape = RoundedCornerShape(12.dp),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                             modifier = Modifier
+                                .widthIn(min = 76.dp)
                                 .heightIn(min = 48.dp)
                                 .pressScale(equipInteraction)
                         ) {
@@ -602,6 +606,7 @@ private fun CollectibleItemRowCard(
                         shape = RoundedCornerShape(12.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         modifier = Modifier
+                            .widthIn(min = 76.dp)
                             .heightIn(min = 48.dp)
                             .pressScale(buyInteraction, enabled = canAfford)
                     ) {

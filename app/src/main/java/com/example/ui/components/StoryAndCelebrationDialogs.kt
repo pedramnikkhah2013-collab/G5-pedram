@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -36,9 +38,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -64,22 +66,7 @@ fun GeeEvolutionDialog(
     loadout: EquippedLoadout,
     onDismissWithName: (enteredName: String?) -> Unit
 ) {
-    val activeSpecies = species ?: CreatureSpecies.SPARK
     val needsCustomName = hatched && creatureName.isBlank()
-    var nameInput by remember(hatched, creatureName) { mutableStateOf(creatureName) }
-    val cleanName = nameInput.trim()
-    val canProceed = !needsCustomName || cleanName.isNotEmpty()
-    val displayName = creatureName.ifBlank { activeSpecies.speciesLabelPersian }
-
-    val voiceQuote = remember(activeSpecies, newStage.stage) {
-        StoryCatalog.voiceFor(activeSpecies).evolvingLines.random()
-    }
-
-    val popScale = remember { Animatable(0.65f) }
-    LaunchedEffect(newStage.stage) {
-        popScale.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 240f))
-    }
-
     Dialog(
         onDismissRequest = {
             if (!needsCustomName) {
@@ -87,6 +74,42 @@ fun GeeEvolutionDialog(
             }
         }
     ) {
+        GeeEvolutionDialogContent(
+            species = species,
+            creatureName = creatureName,
+            newStage = newStage,
+            hatched = hatched,
+            loadout = loadout,
+            onDismissWithName = onDismissWithName
+        )
+    }
+}
+
+@Composable
+internal fun GeeEvolutionDialogContent(
+    species: CreatureSpecies?,
+    creatureName: String,
+    newStage: CreatureStageSpec,
+    hatched: Boolean,
+    loadout: EquippedLoadout,
+    onDismissWithName: (enteredName: String?) -> Unit
+) {
+    val activeSpecies = species ?: CreatureSpecies.SPARK
+    val needsCustomName = hatched && creatureName.isBlank()
+    var nameInput by remember(hatched, creatureName) { mutableStateOf(creatureName) }
+    val cleanName = nameInput.trim()
+    val canProceed = !needsCustomName || cleanName.isNotEmpty()
+    val displayName = creatureName.ifBlank { activeSpecies.speciesLabelPersian }
+    val voiceQuote = remember(activeSpecies, newStage.stage) {
+        StoryCatalog.voiceFor(activeSpecies).evolvingLines.random()
+    }
+    val popScale = remember { Animatable(0.65f) }.also { anim ->
+        LaunchedEffect(newStage.stage) {
+            anim.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 240f))
+        }
+    }.value
+    val onNameInputChange: (String) -> Unit = { if (it.length <= 24) nameInput = it }
+    val onContinue = { onDismissWithName(if (needsCustomName) cleanName else null) }
         Surface(
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surface,
@@ -94,7 +117,10 @@ fun GeeEvolutionDialog(
             shadowElevation = 12.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .scale(popScale.value)
+                .graphicsLayer {
+                    scaleX = popScale
+                    scaleY = popScale
+                }
                 .testTag("evolution_dialog")
         ) {
             Column(
@@ -122,7 +148,8 @@ fun GeeEvolutionDialog(
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary,
-                        textAlign = TextAlign.Center
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = SaffronGold)
                 }
@@ -184,7 +211,7 @@ fun GeeEvolutionDialog(
                             )
                             OutlinedTextField(
                                 value = nameInput,
-                                onValueChange = { if (it.length <= 24) nameInput = it },
+                                onValueChange = onNameInputChange,
                                 placeholder = { Text("مثلاً: فندق، شهاب، پشمک...") },
                                 singleLine = true,
                                 shape = RoundedCornerShape(12.dp),
@@ -198,26 +225,47 @@ fun GeeEvolutionDialog(
 
                 Spacer(modifier = Modifier.height(2.dp))
 
+                val continueInteraction = remember { MutableInteractionSource() }
                 Button(
-                    onClick = {
-                        onDismissWithName(if (needsCustomName) cleanName else null)
-                    },
+                    onClick = onContinue,
                     enabled = canProceed,
+                    interactionSource = continueInteraction,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .heightIn(min = 48.dp)
+                        .pressScale(continueInteraction, enabled = canProceed)
                         .testTag("evolution_continue_button")
                 ) {
                     Text(if (needsCustomName) "ثبت نام و ادامه" else "عالیه!")
                 }
             }
         }
-    }
 }
 
 @Composable
 fun WelcomeBackGiftDialog(
+    species: CreatureSpecies?,
+    creatureName: String,
+    giftCoins: Int,
+    stage: Int,
+    loadout: EquippedLoadout,
+    onClaim: () -> Unit
+) {
+    Dialog(onDismissRequest = onClaim) {
+        WelcomeBackGiftDialogContent(
+            species = species,
+            creatureName = creatureName,
+            giftCoins = giftCoins,
+            stage = stage,
+            loadout = loadout,
+            onClaim = onClaim
+        )
+    }
+}
+
+@Composable
+internal fun WelcomeBackGiftDialogContent(
     species: CreatureSpecies?,
     creatureName: String,
     giftCoins: Int,
@@ -239,15 +287,16 @@ fun WelcomeBackGiftDialog(
         }
     }
 
-    Dialog(onDismissRequest = onClaim) {
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.5.dp, EmeraldSage.copy(alpha = 0.6f)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.5.dp, EmeraldSage.copy(alpha = 0.6f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
             Column(
-                modifier = Modifier.padding(22.dp),
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -296,18 +345,20 @@ fun WelcomeBackGiftDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
+                val claimInteraction = remember { MutableInteractionSource() }
                 Button(
                     onClick = onClaim,
+                    interactionSource = claimInteraction,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .heightIn(min = 48.dp)
+                        .pressScale(claimInteraction)
                 ) {
                     Text("ممنون! دریافت هدیه")
                 }
             }
         }
-    }
 }
 
 @Composable
@@ -324,7 +375,9 @@ fun AchievementUnlockedDialog(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier.padding(22.dp),
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -365,12 +418,15 @@ fun AchievementUnlockedDialog(
                         textAlign = TextAlign.Center
                     )
                 }
+                val dismissAchInteraction = remember { MutableInteractionSource() }
                 Button(
                     onClick = onDismiss,
+                    interactionSource = dismissAchInteraction,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(46.dp)
+                        .heightIn(min = 48.dp)
+                        .pressScale(dismissAchInteraction)
                 ) {
                     Text("باشه، هورا!")
                 }

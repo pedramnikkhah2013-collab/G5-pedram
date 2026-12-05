@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" fill="#163A4E" />
+  <circle cx="256" cy="252" r="192" fill="#1C4962" />
+  <g transform="translate(256, 256) scale(1.2400) translate(-255, -254)">
+    <!-- Soft ground shadow -->
+    <ellipse cx="255" cy="382" rx="134" ry="14" fill="#0E2736" opacity="0.58" />
+
+    <!-- Back hinges (subtle brass tabs) -->
+    <rect x="180" y="241" width="20" height="12" rx="4" fill="#E7B94B" stroke="#2A1910" stroke-width="5.5" />
+    <rect x="334" y="241" width="20" height="12" rx="4" fill="#E7B94B" stroke="#2A1910" stroke-width="5.5" />
+
+    <!-- Open Wooden Lid -->
+    <!-- Lid top thickness bevel -->
+    <path d="M 152,142 L 168,128 C 171,125 175,124 180,124 L 378,124 C 383,124 386,127 385,132 L 372,144 Z"
+          fill="#E8AA69" stroke="#2A1910" stroke-width="7.5" stroke-linejoin="round" />
+    <!-- Lid right edge thickness -->
+    <path d="M 372,144 L 385,130 L 379,248 L 368,252 Z"
+          fill="#B06B31" stroke="#2A1910" stroke-width="7.5" stroke-linejoin="round" />
+    <!-- Lid front wooden frame -->
+    <path d="M 162,250 L 152,146 C 151,141 155,137 160,137 L 364,137 C 369,137 373,141 372,146 L 364,250 Z"
+          fill="#D68E49" stroke="#2A1910" stroke-width="7.5" stroke-linejoin="round" />
+    <!-- Lid inner recessed panel -->
+    <path d="M 176,240 L 168,155 C 168,151 171,149 175,149 L 350,149 C 354,149 357,151 357,155 L 350,240 Z"
+          fill="#73392A" stroke="#2A1910" stroke-width="5.5" stroke-linejoin="round" />
+
+    <!-- Box Velvet Interior Cavity -->
+    <path d="M 132,268 L 158,248 L 376,248 L 354,268 Z"
+          fill="#5A2431" stroke="#2A1910" stroke-width="7.5" stroke-linejoin="round" />
+    <path d="M 154,255 L 162,248 L 372,248 L 364,255 Z" fill="#431924" />
+
+    <!-- Egg 1 (Left): Warm Coral + Zigzag -->
+    <g transform="rotate(-6 197 260)">
+      <path d="M 197.0,206.0 C 216.1,206.0 223.5,230.4 223.5,250.0 C 223.5,271.1 214.5,282.0 197.0,282.0 C 179.5,282.0 170.5,271.1 170.5,250.0 C 170.5,230.4 177.9,206.0 197.0,206.0 Z" fill="#EC745C" />
+      <path d="M 200.7,207.5 C 216.9,209.0 223.5,230.4 223.5,250.0 C 223.5,271.1 214.5,282.0 197.0,282.0 C 206.5,278.0 212.4,252.8 200.7,207.5 Z" fill="#D25741" />
+      <path d="M 175,237 L 186,227 L 197,238 L 208,227 L 219,237"
+            fill="none" stroke="#FFF4E6" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="M 180,220 C 183,214 188,210 194,209"
+            fill="none" stroke="#FFF4E6" stroke-width="4.2" stroke-linecap="round" opacity="0.80" />
+      <path d="M 197.0,206.0 C 216.1,206.0 223.5,230.4 223.5,250.0 C 223.5,271.1 214.5,282.0 197.0,282.0 C 179.5,282.0 170.5,271.1 170.5,250.0 C 170.5,230.4 177.9,206.0 197.0,206.0 Z" fill="none" stroke="#2A1910" stroke-width="7.5" stroke-linejoin="round" />
+    </g>
+
+    <!-- Egg 3 (Right): Soft Indigo + Star -->
+    <g transform="rotate(6 313 260)">
+      <path d="M 313.0,206.0 C 332.1,206.0 339.5,230.4 339.5,250.0 C 339.5,271.1 330.5,282.0 313.0,282.0 C 295.5,282.0 286.5,271.1 286.5,250.0 C 286.5,230.4 293.9,206.0 313.0,206.0 Z" fill="#6F7ED8" />
+      <path d="M 316.7,207.5 C 332.9,209.0 339.5,230.4 339.5,250.0 C 339.5,271.1 330.5,282.0 313.0,282.0 C 322.5,278.0 328.4,252.8 316.7,207.5 Z" fill="#5361BA" />
+      <polygon points="313.0,219.0 316.4,227.3 325.4,228.0 318.5,233.8 320.6,242.5 313.0,237.8 305.4,242.5 307.5,233.8 300.6,228.0 309.6,227.3" fill="#F0F2FF" stroke="#F0F2FF" stroke-width="2" stroke-linejoin="round" />
+      <path d="M 296,220 C 299,214 304,210 310,209"
+            fill="none" stroke="#F0F2FF" stroke-width="4.2" stroke-linecap="round" opacity="0.80" />
+      <path d="M 313.0,206.0 C 332.1,206.0 339.5,230.4 339.5,250.0 C 339.5,271.1 330.5,282.0 313.0,282.0 C 295.5,282.0 286.5,271.1 286.5,250.0 C 286.5,230.4 293.9,206.0 313.0,206.0 Z" fill="none" stroke="#2A1910" stroke-width="7.5" stroke-linejoin="round" />
+    </g>
+
+    <!-- Egg 2 (Center): Soft Mint + Leaf -->
+    <g>
+      <path d="M 255.0,196.0 C 275.5,196.0 283.5,223.8 283.5,246.3 C 283.5,269.8 273.8,282.0 255.0,282.0 C 236.2,282.0 226.5,269.8 226.5,246.3 C 226.5,223.8 234.5,196.0 255.0,196.0 Z" fill="#68C39E" />
+      <path d="M 259.0,197.5 C 276.4,199.0 283.5,223.8 283.5,246.3 C 283.5,269.8 273.8,282.0 255.0,282.0 C 265.3,278.0 271.5,249.3 259.0,197.5 Z" fill="#4DA883" />
+      <!-- Cute simple leaf motif cleanly contained inside egg -->
+      <path d="M 244,239 C 244,222 256,214 268,217 C 269,229 259,240 244,239 Z"
+            fill="#ECFCF4" />
+      <path d="M 247,236 L 260,223"
+            fill="none" stroke="#4DA883" stroke-width="3.2" stroke-linecap="round" />
+      <path d="M 237,213 C 240,206 245,202 251,201"
+            fill="none" stroke="#ECFCF4" stroke-width="4.2" stroke-linecap="round" opacity="0.80" />
+      <path d="M 255.0,196.0 C 275.5,196.0 283.5,223.8 283.5,246.3 C 283.5,269.8 273.8,282.0 255.0,282.0 C 236.2,282.0 226.5,269.8 226.5,246.3 C 226.5,223.8 234.5,196.0 255.0,196.0 Z" fill="none" stroke="#2A1910" stroke-width="7.5" stroke-linejoin="round" />
+    </g>
+
+    <!-- Wooden Box Base (masks egg bottoms cleanly) -->
+    <!-- Right side depth wall -->
+    <path d="M 350,267 L 378,248 L 378,346 C 378,354 373,360 366,364 L 343,375 Z"
+          fill="#B06B31" stroke="#2A1910" stroke-width="7.5" stroke-linejoin="round" />
+
+    <!-- Front wall -->
+    <path d="M 132,267 L 354,267 L 354,361 C 354,369 348,375 340,375 L 146,375 C 138,375 132,369 132,361 Z"
+          fill="#D68E49" />
+    <!-- Top rim highlight lip -->
+    <path d="M 132,267 L 354,267 L 354,284 L 132,284 Z" fill="#E8AA69" />
+    <!-- Subtle bottom shadow band -->
+    <path d="M 132,356 L 354,356 L 354,361 C 354,369 348,375 340,375 L 146,375 C 138,375 132,369 132,361 Z"
+          fill="#B06B31" opacity="0.55" />
+    <line x1="136" y1="284" x2="350" y2="284" stroke="#B06B31" stroke-width="4" />
+    <!-- Front wall crisp outline -->
+    <path d="M 132,267 L 354,267 L 354,361 C 354,369 348,375 340,375 L 146,375 C 138,375 132,369 132,361 Z"
+          fill="none" stroke="#2A1910" stroke-width="7.5" stroke-linejoin="round" />
+    <!-- Left front top rim corner -->
+    <path d="M 132,267 L 158,248" fill="none" stroke="#2A1910" stroke-width="7.5" stroke-linecap="round" />
+
+    <!-- Brass Gold Front Plate ("G5") -->
+    <rect x="184" y="295" width="118" height="55" rx="12" fill="#E7B94B" />
+    <path d="M 196,295 L 290,295 C 297,295 302,300 302,307 L 184,307 C 184,300 189,295 196,295 Z"
+          fill="#F5D682" />
+    <rect x="184" y="295" width="118" height="55" rx="12" fill="none" stroke="#2A1910" stroke-width="6.5" />
+    <!-- Brass corner rivets -->
+    <circle cx="196.5" cy="322.5" r="3.4" fill="#936319" />
+    <circle cx="289.5" cy="322.5" r="3.4" fill="#936319" />
+    <!-- Bold friendly geometric "G5" -->
+    <path d="M 237,313 C 234,309 229,308 224,309 C 217,310 213,315 213,323 C 213,330 218,336 225,336 C 232,336 237,331 237,324 L 227,324"
+          fill="none" stroke="#2A1910" stroke-width="6.8" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M 271,309 L 252,309 L 251,321 C 254,319 258,318 262,319 C 268,319 272,323 272,329 C 272,334 267,337 260,337 C 255,337 251,335 249,332"
+          fill="none" stroke="#2A1910" stroke-width="6.8" stroke-linecap="round" stroke-linejoin="round" />
+  </g>
+</svg>

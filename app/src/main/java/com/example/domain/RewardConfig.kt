@@ -12,20 +12,20 @@ data class CreatureStageSpec(
  * and memory star / coin rewards.
  */
 object RewardConfig {
-    const val STARS_HARD = 1
-    const val STARS_MEDIUM = 2
-    const val STARS_EASY = 3
+    const val STARS_HARD = G5GameConfig.STARS_HARD
+    const val STARS_MEDIUM = G5GameConfig.STARS_MEDIUM
+    const val STARS_EASY = G5GameConfig.STARS_EASY
 
-    const val WELCOME_BACK_MIN_MISSED_DAYS = 2L
-    const val WELCOME_BACK_GIFT_COINS = 15
-    const val SLEEPY_AFTER_MISSED_DAYS = 2L
+    const val WELCOME_BACK_MIN_MISSED_DAYS = G5GameConfig.WELCOME_BACK_MIN_MISSED_DAYS
+    const val WELCOME_BACK_GIFT_COINS = G5GameConfig.WELCOME_BACK_GIFT_COINS
+    const val SLEEPY_AFTER_MISSED_DAYS = G5GameConfig.SLEEPY_AFTER_MISSED_DAYS
 
     // Hatching occurs after the first few reviews (12 stars)
-    const val STAGE_2_BABY_STARS = 12
-    const val STAGE_3_KID_STARS = 100
-    const val STAGE_4_TEEN_STARS = 250
-    const val STAGE_5_GROWN_STARS = 500
-    const val STAGE_6_LEGENDARY_STARS = 1000
+    const val STAGE_2_BABY_STARS = G5GameConfig.STAGE_2_BABY_STARS
+    const val STAGE_3_KID_STARS = G5GameConfig.STAGE_3_KID_STARS
+    const val STAGE_4_TEEN_STARS = G5GameConfig.STAGE_4_TEEN_STARS
+    const val STAGE_5_GROWN_STARS = G5GameConfig.STAGE_5_GROWN_STARS
+    const val STAGE_6_LEGENDARY_STARS = G5GameConfig.STAGE_6_LEGENDARY_STARS
 
     val CREATURE_STAGES: List<CreatureStageSpec> = listOf(
         CreatureStageSpec(

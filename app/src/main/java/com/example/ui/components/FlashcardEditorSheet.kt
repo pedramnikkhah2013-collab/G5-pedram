@@ -108,7 +108,10 @@ fun FlashcardEditorSheet(
                                 )
                             }
                             if (onSkipTutorial != null) {
-                                TextButton(onClick = onSkipTutorial) {
+                                TextButton(
+                                    onClick = onSkipTutorial,
+                                    modifier = Modifier.heightIn(min = 48.dp)
+                                ) {
                                     Text("رد کردن")
                                 }
                             }

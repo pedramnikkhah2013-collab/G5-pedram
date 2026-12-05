@@ -47,6 +47,8 @@ class ReminderReceiver : BroadcastReceiver() {
                         minute = prefs.minute
                     )
                 }
+            } catch (_: Throwable) {
+                // Ignore transient background I/O or permission errors cleanly
             } finally {
                 pendingResult.finish()
             }

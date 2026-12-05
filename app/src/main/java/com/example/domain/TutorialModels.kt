@@ -128,7 +128,7 @@ data class HowItWorksCardSpec(
 )
 
 object TutorialCatalog {
-    const val TUTORIAL_WELCOME_GIFT_COINS = 10
+    const val TUTORIAL_WELCOME_GIFT_COINS = G5GameConfig.TUTORIAL_WELCOME_GIFT_COINS
 
     val INTRO_BEATS: List<IntroStoryBeat> = listOf(
         IntroStoryBeat(

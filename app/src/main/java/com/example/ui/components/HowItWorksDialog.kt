@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +35,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -113,8 +115,10 @@ fun HowItWorksDialog(
                     }
                 }
 
+                val replayInteraction = remember { MutableInteractionSource() }
                 Button(
                     onClick = onReplayTutorial,
+                    interactionSource = replayInteraction,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = SaffronGold,
                         contentColor = Color(0xFF1A1204)
@@ -122,7 +126,8 @@ fun HowItWorksDialog(
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .heightIn(min = 48.dp)
+                        .pressScale(replayInteraction)
                         .testTag("replay_tutorial_from_help_button")
                 ) {
                     Icon(Icons.Rounded.PlayCircle, contentDescription = null)
@@ -134,12 +139,15 @@ fun HowItWorksDialog(
                     )
                 }
 
+                val closeInteraction = remember { MutableInteractionSource() }
                 OutlinedButton(
                     onClick = onDismiss,
+                    interactionSource = closeInteraction,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(44.dp)
+                        .heightIn(min = 48.dp)
+                        .pressScale(closeInteraction)
                 ) {
                     Text("بستن")
                 }

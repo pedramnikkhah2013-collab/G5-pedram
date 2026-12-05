@@ -63,6 +63,7 @@ fun SettingsScreen(
     showScreenHint: Boolean = false,
     onDismissScreenHint: () -> Unit = {},
     onReplayTutorial: () -> Unit = {},
+    onNotificationPermissionDenied: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -71,6 +72,8 @@ fun SettingsScreen(
     ) { isGranted ->
         if (isGranted) {
             onSendTestNotification()
+        } else {
+            onNotificationPermissionDenied()
         }
     }
 

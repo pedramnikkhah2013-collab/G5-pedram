@@ -305,6 +305,7 @@ private fun FlashcardListItem(
                 ) {
                     Box(
                         modifier = Modifier
+                            .weight(1f, fill = false)
                             .clip(CircleShape)
                             .background(accent.copy(alpha = 0.14f))
                             .padding(horizontal = 10.dp, vertical = 3.dp)
@@ -312,9 +313,10 @@ private fun FlashcardListItem(
                         Text(
                             text = badgeText,
                             style = MaterialTheme.typography.labelMedium,
-                            color = accent,
+                            color = MaterialTheme.colorScheme.onSurface,
                             fontWeight = FontWeight.Bold,
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 

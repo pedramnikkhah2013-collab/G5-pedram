@@ -8,12 +8,13 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [FlashcardEntity::class],
-    version = 2,
+    entities = [FlashcardEntity::class, ReviewLogEntity::class],
+    version = 3,
     exportSchema = false
 )
 abstract class G5Database : RoomDatabase() {
     abstract fun flashcardDao(): FlashcardDao
+    abstract fun reviewLogDao(): ReviewLogDao
 
     companion object {
         @Volatile
@@ -63,6 +64,26 @@ abstract class G5Database : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `review_logs` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `cardId` INTEGER NOT NULL,
+                        `cardQuestion` TEXT NOT NULL,
+                        `rating` TEXT NOT NULL,
+                        `reviewedAtMillis` INTEGER NOT NULL,
+                        `epochDay` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_review_logs_epochDay` ON `review_logs` (`epochDay`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_review_logs_cardId` ON `review_logs` (`cardId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_review_logs_reviewedAtMillis` ON `review_logs` (`reviewedAtMillis`)")
+            }
+        }
+
         fun getInstance(context: Context): G5Database {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -70,8 +91,8 @@ abstract class G5Database : RoomDatabase() {
                     G5Database::class.java,
                     "g5_box_database"
                 )
-                    .addMigrations(MIGRATION_1_2)
-                    .fallbackToDestructiveMigration(dropAllTables = true)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }
             }

@@ -3,8 +3,8 @@ package com.example.domain
 import kotlin.random.Random
 
 object CheekyTeaseConfig {
-    const val FIRST_TEASE_EASY_STREAK = 5
-    const val REPEAT_TEASE_INTERVAL = 10
+    const val FIRST_TEASE_EASY_STREAK = G5GameConfig.FIRST_TEASE_EASY_STREAK
+    const val REPEAT_TEASE_INTERVAL = G5GameConfig.REPEAT_TEASE_INTERVAL
 }
 
 enum class CheekyReactionType {

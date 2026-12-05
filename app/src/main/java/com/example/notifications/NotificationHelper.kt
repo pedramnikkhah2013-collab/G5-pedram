@@ -21,6 +21,8 @@ object NotificationHelper {
     const val CHANNEL_ID_VIBRATE = "g5_box_review_reminders_v2"
     const val CHANNEL_ID_QUIET = "g5_box_review_reminders_quiet_v2"
     private const val NOTIFICATION_ID = 5001
+    private const val PREFS_NAME = "g5_notification_prefs"
+    private const val KEY_LAST_LINE = "last_notification_line"
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -71,8 +73,8 @@ object NotificationHelper {
         hasHatched: Boolean = false,
         isTest: Boolean = false,
         vibrationEnabled: Boolean = true
-    ) {
-        if (!hasNotificationPermission(context)) return
+    ): Boolean {
+        if (!hasNotificationPermission(context)) return false
         ensureChannel(context)
 
         val openIntent = Intent(context, MainActivity::class.java).apply {
@@ -102,7 +104,9 @@ object NotificationHelper {
             species != null -> StoryCatalog.EGG_NOTIFICATION_MESSAGES
             else -> StoryCatalog.NEUTRAL_NOTIFICATION_MESSAGES
         }
-        val chosenLine = voicePool.random()
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val lastLine = prefs.getString(KEY_LAST_LINE, null)
+        val chosenLine = StoryCatalog.pickRandomLine(voicePool, lastLine)
 
         val message = when {
             dueCount > 0 -> "$chosenLine (${dueCount.toPersianDigits()} کارت آماده‌ی مرور)"
@@ -126,10 +130,13 @@ object NotificationHelper {
             builder.setSilent(false)
         }
 
-        try {
+        return try {
             NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, builder.build())
+            prefs.edit().putString(KEY_LAST_LINE, chosenLine).apply()
+            true
         } catch (_: SecurityException) {
-            // Permission revoked concurrently; ignore safely
+            // Permission revoked concurrently; report failure gracefully
+            false
         }
     }
 }

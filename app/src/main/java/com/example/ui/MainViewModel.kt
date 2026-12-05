@@ -2,16 +2,15 @@ package com.example.ui
 
 import android.app.Application
 import android.content.Context
-import android.graphics.BitmapFactory
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.R
 import com.example.data.FlashcardRepository
 import com.example.data.local.BuyItemOutcome
 import com.example.data.local.FlashcardEntity
 import com.example.data.local.G5Database
 import com.example.data.local.ReminderPreferences
 import com.example.data.local.ReminderSettings
+import com.example.data.local.ReviewLogEntity
 import com.example.data.local.RewardPreferences
 import com.example.domain.AchievementId
 import com.example.domain.CheekyReactionType
@@ -22,12 +21,15 @@ import com.example.domain.CreatureProgress
 import com.example.domain.CreatureSpecies
 import com.example.domain.CreatureStageSpec
 import com.example.domain.EquippedLoadout
+import com.example.domain.G5GameConfig
 import com.example.domain.GeeMood
 import com.example.domain.LinePoolState
 import com.example.domain.RewardEngine
 import com.example.domain.ReviewRating
 import com.example.domain.ScreenHintId
 import com.example.domain.ShopCatalog
+import com.example.domain.StatisticsEngine
+import com.example.domain.StatisticsSummary
 import com.example.domain.StoryCatalog
 import com.example.domain.TutorialCatalog
 import com.example.domain.TutorialState
@@ -57,6 +59,7 @@ import kotlinx.coroutines.sync.withLock
 enum class MainTab {
     BOX,
     CARDS,
+    STATISTICS,
     COLLECTION,
     SETTINGS
 }
@@ -159,7 +162,8 @@ data class MainUiState(
     val cheekyReactionBanner: CheekyReactionBannerEvent? = null,
     val cheekyTrackerState: CheekyTrackerState = CheekyTrackerState(),
     val showIntroStory: Boolean = false,
-    val tutorialState: TutorialState = TutorialState()
+    val tutorialState: TutorialState = TutorialState(),
+    val statisticsSummary: StatisticsSummary = StatisticsSummary()
 ) {
     val companionDisplayName: String
         get() = when {
@@ -234,6 +238,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var tutorialStarTransitionInProgress: Boolean = false
     private var isForeground: Boolean = true
 
+    private data class StatsMemoKey(
+        val cards: List<FlashcardEntity>,
+        val reviewLogs: List<ReviewLogEntity>,
+        val todayEpochDay: Long,
+        val currentStreak: Int,
+        val totalStars: Int,
+        val totalCardsReviewed: Int
+    )
+
+    private var cachedStatsKey: StatsMemoKey? = null
+    private var cachedStatsSummary: StatisticsSummary = StatisticsSummary()
+
     private val navSubFlow = combine(
         _showSplash,
         _selectedTab,
@@ -295,21 +311,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         val db = G5Database.getInstance(application)
-        repository = FlashcardRepository(db.flashcardDao())
+        repository = FlashcardRepository(db.flashcardDao(), db.reviewLogDao())
         reminderPreferences = ReminderPreferences(application)
         rewardPreferences = RewardPreferences(application)
 
         NotificationHelper.ensureChannel(application)
         FeedbackManager.preload()
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching {
-                BitmapFactory.decodeResource(
-                    application.resources,
-                    R.drawable.img_study_complete_1796052247863,
-                    BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                )
-            }
-        }
         viewModelScope.launch {
             var settings = ReminderSettings()
             var isBrandNewUser = false
@@ -379,7 +386,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _errorMessage.tryEmit("مشکلی در بارگذاری اطلاعات پیش آمد؛ برنامه با حالت امن باز شد.")
             }
 
-            delay(1850L)
+            delay(G5GameConfig.SPLASH_DURATION_MS)
             _showSplash.value = false
             if (isBrandNewUser) {
                 _showIntroStory.value = true
@@ -403,19 +410,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // Periodic refresh every 15s so 20-minute Hard cards become due on-screen automatically
         viewModelScope.launch {
             while (true) {
-                delay(15_000L)
+                delay(G5GameConfig.REVIEW_TIME_TICK_MS)
                 _nowMillis.value = System.currentTimeMillis()
             }
         }
     }
 
     val uiState: StateFlow<MainUiState> = combine(
-        repository.allCards,
+        combine(repository.allCards, repository.allReviewLogs) { cards, logs -> cards to logs },
         reminderPreferences.settingsFlow,
         rewardPreferences.rewardStateFlow,
         navSubFlow,
         creatureSubFlow
-    ) { cards, reminder, reward, nav, interactive ->
+    ) { cardsAndLogs, reminder, reward, nav, interactive ->
+        val (cards, reviewLogs) = cardsAndLogs
         val now = nav.nowMillis
         val todayEpochDay = currentLocalEpochDay(now)
         val activeStreak = RewardEngine.effectiveStreak(
@@ -455,6 +463,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val nextUpcomingDue = cards.filter { it.dueAtMillis > now }
             .minOfOrNull { it.dueAtMillis }
 
+        val statsKey = StatsMemoKey(
+            cards = cards,
+            reviewLogs = reviewLogs,
+            todayEpochDay = todayEpochDay,
+            currentStreak = activeStreak,
+            totalStars = reward.totalStars,
+            totalCardsReviewed = reward.totalCardsReviewed
+        )
+        val statisticsSummary = if (cachedStatsKey == statsKey) {
+            cachedStatsSummary
+        } else {
+            StatisticsEngine.compute(
+                cards = cards,
+                reviewLogs = reviewLogs,
+                todayEpochDay = todayEpochDay,
+                currentStreak = activeStreak,
+                totalMemoryStars = reward.totalStars,
+                totalCardsReviewedFallback = reward.totalCardsReviewed
+            ).also {
+                cachedStatsKey = statsKey
+                cachedStatsSummary = it
+            }
+        }
+
         MainUiState(
             showSplash = nav.showSplash,
             splashMessage = splashGreeting,
@@ -489,7 +521,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             cheekyReactionBanner = interactive.cheekyReactionBanner,
             cheekyTrackerState = inMemoryCheekyState ?: reward.cheekyTrackerState,
             showIntroStory = nav.showIntroStory,
-            tutorialState = reward.tutorialState.copy(remindersDeniedFollowup = nav.remindersDeniedFollowup)
+            tutorialState = reward.tutorialState.copy(remindersDeniedFollowup = nav.remindersDeniedFollowup),
+            statisticsSummary = statisticsSummary
         ).also {
             reward.linePoolDecks.forEach { (key, persistedDeck) ->
                 if (key !in inMemoryLineDecks) {
@@ -681,10 +714,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun dismissEvolutionWithName(enteredName: String?) {
         triggerButtonHaptic()
         viewModelScope.launch {
-            if (!enteredName.isNullOrBlank()) {
-                rewardPreferences.setCreatureName(enteredName)
+            try {
+                if (!enteredName.isNullOrBlank()) {
+                    rewardPreferences.setCreatureName(enteredName)
+                }
+                _pendingEvolution.value = null
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                _pendingEvolution.value = null
+                _errorMessage.tryEmit("مشکلی در ذخیره نام همراه‌ت پیش آمد؛ لطفاً دوباره امتحان کن.")
             }
-            _pendingEvolution.value = null
         }
     }
 
@@ -816,7 +856,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
             cheekyAutoDismissJob?.cancel()
             cheekyAutoDismissJob = viewModelScope.launch {
-                delay(3100L)
+                delay(G5GameConfig.CHEEKY_BANNER_DURATION_MS)
                 if (_cheekyReactionBanner.value?.id == bannerId) {
                     _cheekyReactionBanner.value = null
                 }
@@ -1080,9 +1120,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             TutorialStep.WELCOME
         }
         viewModelScope.launch {
-            rewardPreferences.markIntroStorySeen()
-            rewardPreferences.setTutorialProgress(active = true, step = firstStep)
-            syncBackgroundMusic(settings)
+            runCatching {
+                rewardPreferences.markIntroStorySeen()
+                rewardPreferences.setTutorialProgress(active = true, step = firstStep)
+                syncBackgroundMusic(settings)
+            }.onFailure {
+                if (it is CancellationException) throw it
+            }
         }
     }
 
@@ -1097,7 +1141,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             hasChosenEgg = state.chosenSpecies != null
         ) ?: TutorialStep.CREATE_CARD
         viewModelScope.launch {
-            rewardPreferences.setTutorialProgress(active = true, step = next)
+            runCatching {
+                rewardPreferences.setTutorialProgress(active = true, step = next)
+            }.onFailure {
+                if (it is CancellationException) throw it
+            }
         }
     }
 
@@ -1114,7 +1162,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         FeedbackManager.vibrateLight(appContext, state.reminderSettings.vibrationEnabled)
         FeedbackManager.playLibrarianStepSound(state.reminderSettings.soundEnabled)
         viewModelScope.launch {
-            rewardPreferences.setTutorialProgress(active = true, step = next)
+            runCatching {
+                rewardPreferences.setTutorialProgress(active = true, step = next)
+            }.onFailure {
+                if (it is CancellationException) throw it
+            }
         }
     }
 
@@ -1128,16 +1180,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             hasChosenEgg = state.chosenSpecies != null
         ) ?: return
         viewModelScope.launch {
-            if (next == TutorialStep.FINISH) {
-                rewardPreferences.claimTutorialWelcomeGift(TutorialCatalog.TUTORIAL_WELCOME_GIFT_COINS)
-                _selectedTab.value = MainTab.BOX
-                rewardPreferences.setTutorialProgress(active = true, step = TutorialStep.FINISH)
-                FeedbackManager.playTutorialCelebrationSound(state.reminderSettings.soundEnabled)
-                FeedbackManager.vibrateLevelUpCelebration(appContext, state.reminderSettings.vibrationEnabled)
-            } else {
-                rewardPreferences.setTutorialProgress(active = true, step = next)
-                FeedbackManager.playLibrarianStepSound(state.reminderSettings.soundEnabled)
-                FeedbackManager.vibrateLight(appContext, state.reminderSettings.vibrationEnabled)
+            try {
+                if (next == TutorialStep.FINISH) {
+                    rewardPreferences.claimTutorialWelcomeGift(TutorialCatalog.TUTORIAL_WELCOME_GIFT_COINS)
+                    _selectedTab.value = MainTab.BOX
+                    rewardPreferences.setTutorialProgress(active = true, step = TutorialStep.FINISH)
+                    FeedbackManager.playTutorialCelebrationSound(state.reminderSettings.soundEnabled)
+                    FeedbackManager.vibrateLevelUpCelebration(appContext, state.reminderSettings.vibrationEnabled)
+                } else {
+                    rewardPreferences.setTutorialProgress(active = true, step = next)
+                    FeedbackManager.playLibrarianStepSound(state.reminderSettings.soundEnabled)
+                    FeedbackManager.vibrateLight(appContext, state.reminderSettings.vibrationEnabled)
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                _errorMessage.tryEmit("مشکلی در ذخیره مرحله آموزش پیش آمد؛ دوباره امتحان کن.")
             }
         }
     }
@@ -1150,8 +1208,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _remindersDeniedFollowup.value = false
             updateReminderSettings(enabled = true, hour = settings.hour, minute = settings.minute)
             viewModelScope.launch {
-                rewardPreferences.setTutorialProgress(active = true, step = TutorialStep.TOUR_CREATURE)
-                FeedbackManager.playLibrarianStepSound(settings.soundEnabled)
+                runCatching {
+                    rewardPreferences.setTutorialProgress(active = true, step = TutorialStep.TOUR_CREATURE)
+                    FeedbackManager.playLibrarianStepSound(settings.soundEnabled)
+                }.onFailure {
+                    if (it is CancellationException) throw it
+                }
             }
         } else {
             FeedbackManager.vibrateLight(appContext, settings.vibrationEnabled)
@@ -1167,7 +1229,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         FeedbackManager.playLibrarianStepSound(settings.soundEnabled)
         _remindersDeniedFollowup.value = false
         viewModelScope.launch {
-            rewardPreferences.setTutorialProgress(active = true, step = TutorialStep.TOUR_CREATURE)
+            runCatching {
+                rewardPreferences.setTutorialProgress(active = true, step = TutorialStep.TOUR_CREATURE)
+            }.onFailure {
+                if (it is CancellationException) throw it
+            }
         }
     }
 
@@ -1179,12 +1245,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _remindersDeniedFollowup.value = false
         _selectedTab.value = MainTab.BOX
         viewModelScope.launch {
-            rewardPreferences.setTutorialProgress(
-                active = false,
-                step = TutorialStep.FINISH,
-                completed = true
-            )
-            syncBackgroundMusic(settings)
+            runCatching {
+                rewardPreferences.setTutorialProgress(
+                    active = false,
+                    step = TutorialStep.FINISH,
+                    completed = true
+                )
+                syncBackgroundMusic(settings)
+            }.onFailure {
+                if (it is CancellationException) throw it
+            }
         }
     }
 
@@ -1195,13 +1265,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _showIntroStory.value = false
         _remindersDeniedFollowup.value = false
         viewModelScope.launch {
-            rewardPreferences.markIntroStorySeen()
-            rewardPreferences.setTutorialProgress(
-                active = false,
-                step = state.tutorialState.currentStep,
-                skipped = true
-            )
-            syncBackgroundMusic(state.reminderSettings)
+            runCatching {
+                rewardPreferences.markIntroStorySeen()
+                rewardPreferences.setTutorialProgress(
+                    active = false,
+                    step = state.tutorialState.currentStep,
+                    skipped = true
+                )
+                syncBackgroundMusic(state.reminderSettings)
+            }.onFailure {
+                if (it is CancellationException) throw it
+            }
         }
     }
 
@@ -1214,11 +1288,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _remindersDeniedFollowup.value = false
         _selectedTab.value = MainTab.BOX
         viewModelScope.launch {
-            rewardPreferences.setTutorialProgress(
-                active = true,
-                step = TutorialStep.WELCOME
-            )
-            syncBackgroundMusic(settings)
+            runCatching {
+                rewardPreferences.setTutorialProgress(
+                    active = true,
+                    step = TutorialStep.WELCOME
+                )
+                syncBackgroundMusic(settings)
+            }.onFailure {
+                if (it is CancellationException) throw it
+            }
         }
     }
 
@@ -1246,7 +1324,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun dismissScreenHint(hintId: ScreenHintId) {
         triggerButtonHaptic()
         viewModelScope.launch {
-            rewardPreferences.markScreenHintSeen(hintId)
+            runCatching {
+                rewardPreferences.markScreenHintSeen(hintId)
+            }.onFailure {
+                if (it is CancellationException) throw it
+            }
         }
     }
 
@@ -1351,7 +1433,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun sendTestNotification() {
+    fun sendTestNotification(onSent: () -> Unit = {}) {
         triggerButtonHaptic()
         val context = getApplication<Application>()
         if (!NotificationHelper.hasNotificationPermission(context)) {
@@ -1363,7 +1445,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 val dueCount = repository.getDueCountNow()
-                NotificationHelper.showReviewReminder(
+                val posted = NotificationHelper.showReviewReminder(
                     context = context,
                     dueCount = dueCount,
                     species = state.chosenSpecies,
@@ -1372,6 +1454,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     isTest = true,
                     vibrationEnabled = settings.vibrationEnabled
                 )
+                if (posted) {
+                    onSent()
+                } else {
+                    _errorMessage.tryEmit("دسترسی اعلان هنوز فعال نیست؛ لطفاً اعلان‌ها را در تنظیمات گوشی اجازه بده.")
+                }
             } catch (ce: CancellationException) {
                 throw ce
             } catch (_: Throwable) {

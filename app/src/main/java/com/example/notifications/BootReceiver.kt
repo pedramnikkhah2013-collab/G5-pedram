@@ -24,6 +24,8 @@ class BootReceiver : BroadcastReceiver() {
                     )
                     ReminderScheduler.syncNextDueAlarmFromDatabase(appContext)
                 }
+            } catch (_: Throwable) {
+                // Ignore transient boot storage errors cleanly
             } finally {
                 pendingResult.finish()
             }

@@ -52,7 +52,7 @@ class G5DatabaseMigrationTest {
             legacyDb.close()
 
             val roomDb = Room.databaseBuilder(context, G5Database::class.java, dbName)
-                .addMigrations(G5Database.MIGRATION_1_2)
+                .addMigrations(G5Database.MIGRATION_1_2, G5Database.MIGRATION_2_3)
                 .allowMainThreadQueries()
                 .build()
 
@@ -61,6 +61,58 @@ class G5DatabaseMigrationTest {
             assertEquals("پرسش نمونه", cards[0].question)
             assertEquals(3, cards[0].compartment)
             assertEquals(20000L * 86_400_000L, cards[0].dueAtMillis)
+
+            roomDb.close()
+            context.deleteDatabase(dbName)
+        }
+    }
+
+    @Test
+    fun migrate2To3_preservesFlashcardsAndCreatesReviewLogsTable() {
+        runBlocking {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val dbName = "migration_test_g5_v2_v3.db"
+            context.deleteDatabase(dbName)
+
+            val dbFile = context.getDatabasePath(dbName)
+            dbFile.parentFile?.mkdirs()
+
+            val v2Db = SQLiteDatabase.openOrCreateDatabase(dbFile, null)
+            v2Db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `flashcards` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `question` TEXT NOT NULL,
+                    `answer` TEXT NOT NULL,
+                    `compartment` INTEGER NOT NULL,
+                    `dueAtMillis` INTEGER NOT NULL,
+                    `reviewCount` INTEGER NOT NULL,
+                    `createdAtMillis` INTEGER NOT NULL,
+                    `lastReviewedAtMillis` INTEGER
+                )
+                """.trimIndent()
+            )
+            v2Db.execSQL(
+                """
+                INSERT INTO `flashcards` (`id`, `question`, `answer`, `compartment`, `dueAtMillis`, `reviewCount`, `createdAtMillis`, `lastReviewedAtMillis`)
+                VALUES (7, 'کارت قدیمی', 'پاسخ قدیمی', 2, 1700000000000, 3, 1699000000000, 1699500000000)
+                """.trimIndent()
+            )
+            v2Db.version = 2
+            v2Db.close()
+
+            val roomDb = Room.databaseBuilder(context, G5Database::class.java, dbName)
+                .addMigrations(G5Database.MIGRATION_1_2, G5Database.MIGRATION_2_3)
+                .allowMainThreadQueries()
+                .build()
+
+            val cards = roomDb.flashcardDao().observeAllCards().first()
+            assertEquals(1, cards.size)
+            assertEquals("کارت قدیمی", cards[0].question)
+            assertEquals(2, cards[0].compartment)
+
+            val logs = roomDb.reviewLogDao().observeAllReviewLogs().first()
+            assertEquals(0, logs.size)
 
             roomDb.close()
             context.deleteDatabase(dbName)

@@ -1,7 +1,6 @@
 package com.example.ui.components
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -14,7 +13,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -449,28 +447,24 @@ fun ShortStoryIntroScreen(
                         .align(Alignment.TopCenter)
                         .padding(top = 10.dp)
                 ) {
-                    AnimatedContent(targetState = visualBeat, label = "intro_badge_anim", transitionSpec = {
-                        fadeIn() togetherWith fadeOut()
-                    }) { _ ->
-                        Surface(
-                            shape = CircleShape,
-                            color = Color(0xFF1F2A38).copy(alpha = 0.88f),
-                            border = BorderStroke(1.4.dp, SaffronGold)
+                    Surface(
+                        shape = CircleShape,
+                        color = Color(0xFF1F2A38).copy(alpha = 0.88f),
+                        border = BorderStroke(1.4.dp, SaffronGold)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                MemoryStarIcon(modifier = Modifier.size(18.dp))
-                                Text(
-                                    text = "نور یادگیری روشن موند ✨",
-                                    fontFamily = VazirmatnFontFamily,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFFFFE5B4)
-                                )
-                            }
+                            MemoryStarIcon(modifier = Modifier.size(18.dp))
+                            Text(
+                                text = "نور یادگیری روشن موند ✨",
+                                fontFamily = VazirmatnFontFamily,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFFFE5B4)
+                            )
                         }
                     }
                 }

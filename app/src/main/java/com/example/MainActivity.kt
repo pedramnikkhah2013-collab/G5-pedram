@@ -11,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -19,11 +20,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.Pets
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Storefront
@@ -48,6 +51,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
@@ -74,6 +78,7 @@ import com.example.ui.components.TutorialBoundsRegistry
 import com.example.ui.components.TutorialSkipConfirmDialog
 import com.example.ui.components.TutorialSpotlightOverlay
 import com.example.ui.components.WelcomeBackGiftDialog
+import com.example.ui.components.pressScale
 import com.example.ui.components.tutorialTarget
 import com.example.ui.screens.CardsScreen
 import com.example.ui.screens.CollectionShopScreen
@@ -82,7 +87,9 @@ import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.ReviewScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SplashScreen
+import com.example.ui.screens.StatisticsScreen
 import com.example.ui.theme.G5BoxTheme
+import com.example.ui.theme.SaffronGold
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -257,17 +264,20 @@ fun G5BoxApp(viewModel: MainViewModel = viewModel()) {
                                 snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
                                 floatingActionButton = {
                                     if (uiState.selectedTab == MainTab.BOX || uiState.selectedTab == MainTab.CARDS) {
+                                        val fabInteraction = remember { MutableInteractionSource() }
                                         ExtendedFloatingActionButton(
                                             onClick = {
                                                 viewModel.triggerButtonHaptic()
                                                 editingCard = null
                                                 showEditorSheet = true
                                             },
+                                            interactionSource = fabInteraction,
                                             icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
                                             text = { Text("کارت جدید") },
-                                            containerColor = MaterialTheme.colorScheme.secondary,
-                                            contentColor = MaterialTheme.colorScheme.onSecondary,
+                                            containerColor = SaffronGold,
+                                            contentColor = Color(0xFF1A1204),
                                             modifier = Modifier
+                                                .pressScale(fabInteraction)
                                                 .tutorialTarget(tutorialBoundsRegistry, TutorialHighlightTarget.NEW_CARD_FAB)
                                                 .testTag("new_card_fab")
                                         )
@@ -315,10 +325,26 @@ fun G5BoxApp(viewModel: MainViewModel = viewModel()) {
                                                         contentDescription = "کارت‌ها"
                                                     )
                                                 },
-                                                label = { Text("کارت‌ها") },
+                                                label = { Text("کارت‌ها", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                                 modifier = Modifier
                                                     .tutorialTarget(tutorialBoundsRegistry, TutorialHighlightTarget.NAV_TAB_CARDS)
                                                     .testTag("nav_tab_cards")
+                                            )
+                                            NavigationBarItem(
+                                                selected = uiState.selectedTab == MainTab.STATISTICS,
+                                                onClick = { viewModel.selectTab(MainTab.STATISTICS) },
+                                                icon = {
+                                                    Icon(
+                                                        imageVector = if (uiState.selectedTab == MainTab.STATISTICS) {
+                                                            Icons.Rounded.Insights
+                                                        } else {
+                                                            Icons.Outlined.Insights
+                                                        },
+                                                        contentDescription = "آمار"
+                                                    )
+                                                },
+                                                label = { Text("آمار", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                                modifier = Modifier.testTag("nav_tab_statistics")
                                             )
                                             NavigationBarItem(
                                                 selected = uiState.selectedTab == MainTab.COLLECTION,
@@ -406,10 +432,26 @@ fun G5BoxApp(viewModel: MainViewModel = viewModel()) {
                                                         contentDescription = "کارت‌ها"
                                                     )
                                                 },
-                                                label = { Text("کارت‌ها") },
+                                                label = { Text("کارت‌ها", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                                 modifier = Modifier
                                                     .tutorialTarget(tutorialBoundsRegistry, TutorialHighlightTarget.NAV_TAB_CARDS)
                                                     .testTag("nav_tab_cards")
+                                            )
+                                            NavigationRailItem(
+                                                selected = uiState.selectedTab == MainTab.STATISTICS,
+                                                onClick = { viewModel.selectTab(MainTab.STATISTICS) },
+                                                icon = {
+                                                    Icon(
+                                                        imageVector = if (uiState.selectedTab == MainTab.STATISTICS) {
+                                                            Icons.Rounded.Insights
+                                                        } else {
+                                                            Icons.Outlined.Insights
+                                                        },
+                                                        contentDescription = "آمار"
+                                                    )
+                                                },
+                                                label = { Text("آمار", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                                modifier = Modifier.testTag("nav_tab_statistics")
                                             )
                                             NavigationRailItem(
                                                 selected = uiState.selectedTab == MainTab.COLLECTION,
@@ -491,6 +533,10 @@ fun G5BoxApp(viewModel: MainViewModel = viewModel()) {
                                                 },
                                                 onDismissScreenHint = viewModel::dismissScreenHint
                                             )
+                                            MainTab.STATISTICS -> StatisticsScreen(
+                                                summary = uiState.statisticsSummary,
+                                                companionName = uiState.companionDisplayName
+                                            )
                                             MainTab.COLLECTION -> CollectionShopScreen(
                                                 uiState = uiState,
                                                 onBuyItem = { item ->
@@ -513,14 +559,19 @@ fun G5BoxApp(viewModel: MainViewModel = viewModel()) {
                                                     showReminderSheet = true
                                                 },
                                                 onSendTestNotification = {
-                                                    val permitted = NotificationHelper.hasNotificationPermission(context)
-                                                    viewModel.sendTestNotification()
-                                                    if (permitted) {
+                                                    viewModel.sendTestNotification {
                                                         scope.launch {
                                                             snackbarHostState.showSnackbar(
                                                                 "اعلان آزمایشی از طرف ${uiState.companionDisplayName} ارسال شد"
                                                             )
                                                         }
+                                                    }
+                                                },
+                                                onNotificationPermissionDenied = {
+                                                    scope.launch {
+                                                        snackbarHostState.showSnackbar(
+                                                            "دسترسی اعلان هنوز فعال نیست؛ لطفاً اعلان‌ها را در تنظیمات گوشی اجازه بده."
+                                                        )
                                                     }
                                                 },
                                                 showScreenHint = !uiState.tutorialState.isActive &&
@@ -695,9 +746,7 @@ fun G5BoxApp(viewModel: MainViewModel = viewModel()) {
                 }
             },
             onSendTestNotification = {
-                val permitted = NotificationHelper.hasNotificationPermission(context)
-                viewModel.sendTestNotification()
-                if (permitted) {
+                viewModel.sendTestNotification {
                     scope.launch {
                         snackbarHostState.showSnackbar(
                             "اعلان آزمایشی از طرف ${uiState.companionDisplayName} ارسال شد"

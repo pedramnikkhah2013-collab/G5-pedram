@@ -58,6 +58,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -106,13 +107,17 @@ fun HomeScreen(
     val companionName = uiState.companionDisplayName
     val listState = rememberLazyListState()
     val tutorial = uiState.tutorialState
+    val density = LocalDensity.current
 
     LaunchedEffect(tutorial.isActive, tutorial.currentStep) {
         if (!tutorial.isActive) return@LaunchedEffect
+        val reviewOffsetPx = with(density) { 64.dp.roundToPx() }
+        val starsOffsetPx = with(density) { 112.dp.roundToPx() }
+        val hatchingOffsetPx = with(density) { 216.dp.roundToPx() }
         when (tutorial.currentStep) {
-            TutorialStep.FIRST_REVIEW -> listState.animateScrollToItem(index = 3, scrollOffset = 180)
-            TutorialStep.STARS_AND_COINS -> listState.animateScrollToItem(index = 2, scrollOffset = 320)
-            TutorialStep.HATCHING -> listState.animateScrollToItem(index = 2, scrollOffset = 620)
+            TutorialStep.FIRST_REVIEW -> listState.animateScrollToItem(index = 3, scrollOffset = reviewOffsetPx)
+            TutorialStep.STARS_AND_COINS -> listState.animateScrollToItem(index = 2, scrollOffset = starsOffsetPx)
+            TutorialStep.HATCHING -> listState.animateScrollToItem(index = 2, scrollOffset = hatchingOffsetPx)
             TutorialStep.DAILY_STREAK -> listState.animateScrollToItem(index = 2, scrollOffset = 0)
             TutorialStep.FINISH,
             TutorialStep.REMINDERS -> listState.animateScrollToItem(index = 0, scrollOffset = 0)
@@ -134,7 +139,8 @@ fun HomeScreen(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 620.dp),
+                .widthIn(max = 620.dp)
+                .testTag("home_lazy_column"),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
@@ -249,7 +255,7 @@ private fun HomeHeader(
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -354,7 +360,7 @@ private fun StreakEncouragementBanner(
             )
             IconButton(
                 onClick = onDismiss,
-                modifier = Modifier.size(32.dp)
+                modifier = Modifier.size(48.dp)
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Close,
@@ -445,8 +451,8 @@ private fun CreatureCompanionCenterpieceCard(
                             text = stageHeaderLabel,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
-                            color = stageAccent,
-                            maxLines = 1,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                         )
@@ -559,7 +565,8 @@ private fun CreatureCompanionCenterpieceCard(
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("total_stars_text")
                         )
@@ -583,7 +590,8 @@ private fun CreatureCompanionCenterpieceCard(
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("total_coins_text")
                         )
@@ -638,7 +646,7 @@ private fun CreatureCompanionCenterpieceCard(
                             "${progress.totalStars.toPersianDigits()} ⭐"
                         },
                         style = MaterialTheme.typography.labelMedium,
-                        color = stageAccent,
+                        color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1
                     )

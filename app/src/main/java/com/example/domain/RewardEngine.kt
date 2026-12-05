@@ -110,7 +110,9 @@ object RewardEngine {
         if (referenceDay >= 0L && (todayEpochDay - referenceDay) >= RewardConfig.SLEEPY_AFTER_MISSED_DAYS) {
             return GeeMood.SLEEPY
         }
-        if (lastReviewEpochDay >= 0L && (todayEpochDay - lastReviewEpochDay) >= 3L) {
+        if (lastReviewEpochDay >= 0L &&
+            (todayEpochDay - lastReviewEpochDay) >= G5GameConfig.SLEEPY_WITHOUT_REVIEW_DAYS
+        ) {
             return GeeMood.SLEEPY
         }
         return GeeMood.COZY
@@ -130,16 +132,18 @@ object RewardEngine {
         alreadyUnlockedIds: Set<String>
     ): List<AchievementId> {
         val unlockedNow = mutableListOf<AchievementId>()
-        if (newStreak >= 7 && AchievementId.STREAK_7.id !in alreadyUnlockedIds) {
+        if (newStreak >= G5GameConfig.ACHIEVEMENT_STREAK_7 && AchievementId.STREAK_7.id !in alreadyUnlockedIds) {
             unlockedNow.add(AchievementId.STREAK_7)
         }
-        if (newStreak >= 30 && AchievementId.STREAK_30.id !in alreadyUnlockedIds) {
+        if (newStreak >= G5GameConfig.ACHIEVEMENT_STREAK_30 && AchievementId.STREAK_30.id !in alreadyUnlockedIds) {
             unlockedNow.add(AchievementId.STREAK_30)
         }
-        if (newStreak >= 100 && AchievementId.STREAK_100.id !in alreadyUnlockedIds) {
+        if (newStreak >= G5GameConfig.ACHIEVEMENT_STREAK_100 && AchievementId.STREAK_100.id !in alreadyUnlockedIds) {
             unlockedNow.add(AchievementId.STREAK_100)
         }
-        if (newTotalCardsReviewed >= 100 && AchievementId.REVIEWS_100.id !in alreadyUnlockedIds) {
+        if (newTotalCardsReviewed >= G5GameConfig.ACHIEVEMENT_REVIEWS_100 &&
+            AchievementId.REVIEWS_100.id !in alreadyUnlockedIds
+        ) {
             unlockedNow.add(AchievementId.REVIEWS_100)
         }
         return unlockedNow

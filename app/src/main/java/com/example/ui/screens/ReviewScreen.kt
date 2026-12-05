@@ -658,7 +658,8 @@ private fun RatingChoiceButton(
                 text = subtitle,
                 style = MaterialTheme.typography.labelSmall,
                 color = Color.White.copy(alpha = 0.94f),
-                maxLines = 1,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }
