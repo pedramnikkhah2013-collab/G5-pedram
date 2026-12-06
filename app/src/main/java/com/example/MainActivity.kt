@@ -577,7 +577,52 @@ fun G5BoxApp(viewModel: MainViewModel = viewModel()) {
                                                 showScreenHint = !uiState.tutorialState.isActive &&
                                                     ScreenHintId.SETTINGS !in uiState.tutorialState.seenScreenHints,
                                                 onDismissScreenHint = { viewModel.dismissScreenHint(ScreenHintId.SETTINGS) },
-                                                onReplayTutorial = viewModel::replayTutorial
+                                                onReplayTutorial = viewModel::replayTutorial,
+                                                currentStars = uiState.creatureProgress.totalStars,
+                                                currentCoins = uiState.creatureProgress.coins,
+                                                currentStage = uiState.creatureProgress.currentStage.stage,
+                                                onAdminAddStars = { amount, onMsg ->
+                                                    viewModel.adminAddStars(amount) { msg ->
+                                                        onMsg(msg)
+                                                        scope.launch { snackbarHostState.showSnackbar(msg) }
+                                                    }
+                                                },
+                                                onAdminSetStars = { total, onMsg ->
+                                                    viewModel.adminSetStars(total) { msg ->
+                                                        onMsg(msg)
+                                                        scope.launch { snackbarHostState.showSnackbar(msg) }
+                                                    }
+                                                },
+                                                onAdminAddCoins = { amount, onMsg ->
+                                                    viewModel.adminAddCoins(amount) { msg ->
+                                                        onMsg(msg)
+                                                        scope.launch { snackbarHostState.showSnackbar(msg) }
+                                                    }
+                                                },
+                                                onAdminSetCoins = { total, onMsg ->
+                                                    viewModel.adminSetCoins(total) { msg ->
+                                                        onMsg(msg)
+                                                        scope.launch { snackbarHostState.showSnackbar(msg) }
+                                                    }
+                                                },
+                                                onAdminSetStage = { stage, onMsg ->
+                                                    viewModel.adminSetCreatureStage(stage) { msg ->
+                                                        onMsg(msg)
+                                                        scope.launch { snackbarHostState.showSnackbar(msg) }
+                                                    }
+                                                },
+                                                onAdminUnlockAllItems = { onMsg ->
+                                                    viewModel.adminUnlockAllItems { msg ->
+                                                        onMsg(msg)
+                                                        scope.launch { snackbarHostState.showSnackbar(msg) }
+                                                    }
+                                                },
+                                                onAdminResetItems = { onMsg ->
+                                                    viewModel.adminResetItemsToNormal { msg ->
+                                                        onMsg(msg)
+                                                        scope.launch { snackbarHostState.showSnackbar(msg) }
+                                                    }
+                                                }
                                             )
                                         }
                                     }

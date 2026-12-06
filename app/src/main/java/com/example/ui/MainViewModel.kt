@@ -24,6 +24,7 @@ import com.example.domain.EquippedLoadout
 import com.example.domain.G5GameConfig
 import com.example.domain.GeeMood
 import com.example.domain.LinePoolState
+import com.example.domain.RewardConfig
 import com.example.domain.RewardEngine
 import com.example.domain.ReviewRating
 import com.example.domain.ScreenHintId
@@ -39,6 +40,7 @@ import com.example.notifications.NotificationHelper
 import com.example.notifications.ReminderScheduler
 import com.example.ui.components.GeeAnimationCue
 import com.example.util.currentLocalEpochDay
+import com.example.util.toPersianDigits
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -231,7 +233,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var lastShopQuote: String? = null
     private var inMemoryCheekyState: CheekyTrackerState? = null
     private val inMemoryLineDecks: MutableMap<String, LinePoolState> = mutableMapOf()
+    private val pendingTapDeckSaves: MutableMap<String, LinePoolState> = mutableMapOf()
+    private val tapDeckLock = Any()
+    private val tapPersistMutex = Mutex()
     private val reviewPersistMutex = Mutex()
+    @Volatile
+    private var lineDecksLoaded: Boolean = false
+    private var tapDeckPersistJob: Job? = null
+    private var lastTapBubbleChangeAtMs: Long? = null
+    private var tapBubbleAutoClearJob: Job? = null
+    internal var tapClockMillis: () -> Long = { System.currentTimeMillis() }
     private var cheekyAutoDismissJob: Job? = null
     private var tutorialStarTransitionJob: Job? = null
     @Volatile
@@ -331,10 +342,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (inMemoryCheekyState == null) {
                     inMemoryCheekyState = rewardState.cheekyTrackerState
                 }
-                rewardState.linePoolDecks.forEach { (key, deck) ->
-                    if (key !in inMemoryLineDecks) {
-                        inMemoryLineDecks[key] = deck
+                synchronized(tapDeckLock) {
+                    rewardState.linePoolDecks.forEach { (key, deck) ->
+                        if (key !in inMemoryLineDecks) {
+                            inMemoryLineDecks[key] = deck
+                        }
                     }
+                    lineDecksLoaded = true
                 }
                 activeSpecies = rewardState.chosenSpecies
                 hasHatched = RewardEngine.stageForStars(rewardState.totalStars).stage >= 2
@@ -448,9 +462,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             progress.currentStage.stage <= 1 ->
                 "${species.eggTitlePersian} در جعبه‌ی جی ۵ می‌لرزد و می‌درخشد! ✨"
             mood == GeeMood.SLEEPY ->
-                StoryCatalog.voiceFor(species).sleepyLines.first()
+                "خمیازه... بیا یه کارت مرور کنیم تا بیدار بشم! 💤"
             else ->
-                StoryCatalog.voiceFor(species).tapLines.first()
+                "توی جعبه‌ی جی ۵ کنارتم؛ برای بازی لمسم کن! ✨"
         }
 
         val newCardsCount = cards.count { it.reviewCount == 0 }
@@ -524,10 +538,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             tutorialState = reward.tutorialState.copy(remindersDeniedFollowup = nav.remindersDeniedFollowup),
             statisticsSummary = statisticsSummary
         ).also {
-            reward.linePoolDecks.forEach { (key, persistedDeck) ->
-                if (key !in inMemoryLineDecks) {
-                    inMemoryLineDecks[key] = persistedDeck
+            synchronized(tapDeckLock) {
+                reward.linePoolDecks.forEach { (key, persistedDeck) ->
+                    if (key !in inMemoryLineDecks) {
+                        inMemoryLineDecks[key] = persistedDeck
+                    }
                 }
+                lineDecksLoaded = true
             }
         }
     }.stateIn(
@@ -677,6 +694,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         syncBackgroundMusic()
     }
 
+    private fun showTapBubbleForDuration(line: String) {
+        _customHomeBubble.value = line
+        tapBubbleAutoClearJob?.cancel()
+        tapBubbleAutoClearJob = viewModelScope.launch {
+            delay(G5GameConfig.TAP_BUBBLE_DURATION_MS)
+            if (_customHomeBubble.value == line) {
+                _customHomeBubble.value = null
+            }
+        }
+    }
+
     fun onTapGee() {
         val state = uiState.value
         val species = state.chosenSpecies ?: return
@@ -691,19 +719,114 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             FeedbackManager.vibrateEggHeartbeat(appContext, species, vibrationEnabled)
             _homeCue.value = GeeAnimationCue.HEARTBEAT
             _homeCueTriggerId.value = System.nanoTime()
-            _customHomeBubble.value = "${species.eggTitlePersian}: ${species.eggHintPersian}"
-        } else {
-            if (state.geeMood == GeeMood.SLEEPY) {
-                FeedbackManager.playCreatureSleepyChirp(species, soundEnabled)
-                _customHomeBubble.value = StoryCatalog.pickRandomLine(voice.sleepyLines, _customHomeBubble.value)
-            } else {
-                FeedbackManager.playCreatureTapSound(species, soundEnabled)
-                _customHomeBubble.value = StoryCatalog.pickRandomLine(voice.tapLines, _customHomeBubble.value)
-            }
-            FeedbackManager.vibrateLight(appContext, vibrationEnabled)
-            _homeCue.value = GeeAnimationCue.GIGGLE
-            _homeCueTriggerId.value = System.nanoTime()
+            showTapBubbleForDuration("${species.eggTitlePersian}: ${species.eggHintPersian}")
+            return
         }
+
+        val isSleepy = state.geeMood == GeeMood.SLEEPY
+        if (isSleepy) {
+            FeedbackManager.playCreatureSleepyChirp(species, soundEnabled)
+        } else {
+            FeedbackManager.playCreatureTapSound(species, soundEnabled)
+        }
+        FeedbackManager.vibrateLight(appContext, vibrationEnabled)
+        _homeCue.value = GeeAnimationCue.GIGGLE
+        _homeCueTriggerId.value = System.nanoTime()
+
+        val now = tapClockMillis()
+        val shouldAdvanceBubble = synchronized(tapDeckLock) {
+            val prev = lastTapBubbleChangeAtMs
+            if (prev != null && (now - prev) < G5GameConfig.TAP_BUBBLE_COOLDOWN_MS) {
+                false
+            } else {
+                lastTapBubbleChangeAtMs = now
+                true
+            }
+        }
+        if (!shouldAdvanceBubble) {
+            return
+        }
+
+        val poolKey = if (isSleepy) {
+            StoryCatalog.sleepyPoolKeyFor(species)
+        } else {
+            StoryCatalog.tapPoolKeyFor(species)
+        }
+        val pool = if (isSleepy) voice.sleepyLines else voice.tapLines
+
+        if (lineDecksLoaded) {
+            val pickResult = synchronized(tapDeckLock) {
+                val currentDeck = inMemoryLineDecks[poolKey] ?: LinePoolState()
+                val picked = StoryCatalog.pickFromDeck(pool, currentDeck)
+                inMemoryLineDecks[poolKey] = picked.nextState
+                picked
+            }
+            showTapBubbleForDuration(pickResult.line)
+            scheduleTapDeckPersist(poolKey, pickResult.nextState)
+        } else {
+            viewModelScope.launch {
+                val pickResult = synchronized(tapDeckLock) {
+                    val currentDeck = inMemoryLineDecks[poolKey] ?: LinePoolState()
+                    val picked = StoryCatalog.pickFromDeck(pool, currentDeck)
+                    inMemoryLineDecks[poolKey] = picked.nextState
+                    picked
+                }
+                val persistedDecks = runCatching { rewardPreferences.getRewardState().linePoolDecks }
+                    .getOrDefault(emptyMap())
+                val resolvedPick = synchronized(tapDeckLock) {
+                    persistedDecks.forEach { (key, deck) ->
+                        if (key !in inMemoryLineDecks) {
+                            inMemoryLineDecks[key] = deck
+                        }
+                    }
+                    lineDecksLoaded = true
+                    if (poolKey in persistedDecks) {
+                        val picked = StoryCatalog.pickFromDeck(pool, persistedDecks.getValue(poolKey))
+                        inMemoryLineDecks[poolKey] = picked.nextState
+                        picked
+                    } else {
+                        pickResult
+                    }
+                }
+                showTapBubbleForDuration(resolvedPick.line)
+                scheduleTapDeckPersist(poolKey, resolvedPick.nextState)
+            }
+        }
+    }
+
+    private fun scheduleTapDeckPersist(poolKey: String, deckState: LinePoolState) {
+        synchronized(tapDeckLock) {
+            pendingTapDeckSaves[poolKey] = deckState
+            if (tapDeckPersistJob?.isActive == true) return
+            tapDeckPersistJob = viewModelScope.launch {
+                while (true) {
+                    val batch: List<Pair<String, LinePoolState>> = synchronized(tapDeckLock) {
+                        if (pendingTapDeckSaves.isEmpty()) {
+                            tapDeckPersistJob = null
+                            emptyList()
+                        } else {
+                            pendingTapDeckSaves.entries.map { it.key to it.value }.also {
+                                pendingTapDeckSaves.clear()
+                            }
+                        }
+                    }
+                    if (batch.isEmpty()) break
+                    tapPersistMutex.withLock {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                            batch.forEach { (key, state) ->
+                                runCatching {
+                                    rewardPreferences.saveLinePoolDeck(key, state)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    internal fun hasPendingTapSavesForTesting(): Boolean = synchronized(tapDeckLock) {
+        pendingTapDeckSaves.isNotEmpty() || tapDeckPersistJob?.isActive == true
     }
 
     fun dismissWelcomeBackGift() {
@@ -831,11 +954,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 StoryCatalog.normalPoolFor(species, isEgg = preHatch)
             }
-            val pickResult = StoryCatalog.pickFromDeck(
-                pool = pool,
-                deckState = inMemoryLineDecks[poolKey] ?: LinePoolState()
-            )
-            inMemoryLineDecks[poolKey] = pickResult.nextState
+            val pickResult = synchronized(tapDeckLock) {
+                val picked = StoryCatalog.pickFromDeck(
+                    pool = pool,
+                    deckState = inMemoryLineDecks[poolKey] ?: LinePoolState()
+                )
+                inMemoryLineDecks[poolKey] = picked.nextState
+                picked
+            }
             updatedPoolKey = poolKey
             updatedPoolState = pickResult.nextState
 
@@ -896,6 +1022,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         stage = rewardResult.newStage.stage
                     )
                 }
+                tapBubbleAutoClearJob?.cancel()
                 _customHomeBubble.value = null
 
                 if (rewardResult.streakEncouragementPersian != null && !isTutorialReview) {
@@ -1464,6 +1591,115 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } catch (_: Throwable) {
                 _errorMessage.tryEmit("مشکلی در ارسال اعلان آزمایشی پیش آمد.")
             }
+        }
+    }
+
+    fun adminAddStars(amount: Int, onComplete: (String) -> Unit) {
+        viewModelScope.launch {
+            val safeAmount = amount.coerceAtLeast(0)
+            if (safeAmount == 0) {
+                onComplete("مقدار ستاره نامعتبر است")
+                return@launch
+            }
+            rewardPreferences.adminAddStars(safeAmount)
+            val soundEnabled = uiState.value.reminderSettings.soundEnabled
+            val vibrationEnabled = uiState.value.reminderSettings.vibrationEnabled
+            FeedbackManager.playSuccessSound(soundEnabled)
+            FeedbackManager.vibrateLight(getApplication(), vibrationEnabled)
+            val updatedState = rewardPreferences.getRewardState()
+            val currentStage = RewardEngine.stageForStars(updatedState.totalStars).stage
+            val hasHatched = currentStage >= 2
+            updatedState.chosenSpecies?.let { sp ->
+                cacheSpeciesState(getApplication(), sp, hasHatched, currentStage)
+            }
+            onComplete("${safeAmount.toPersianDigits()} ستاره اضافه شد ✅")
+        }
+    }
+
+    fun adminSetStars(total: Int, onComplete: (String) -> Unit) {
+        viewModelScope.launch {
+            val safeTotal = total.coerceAtLeast(0)
+            rewardPreferences.adminSetStars(safeTotal)
+            val soundEnabled = uiState.value.reminderSettings.soundEnabled
+            val vibrationEnabled = uiState.value.reminderSettings.vibrationEnabled
+            FeedbackManager.playSuccessSound(soundEnabled)
+            FeedbackManager.vibrateLight(getApplication(), vibrationEnabled)
+            val updatedState = rewardPreferences.getRewardState()
+            val currentStage = RewardEngine.stageForStars(updatedState.totalStars).stage
+            val hasHatched = currentStage >= 2
+            updatedState.chosenSpecies?.let { sp ->
+                cacheSpeciesState(getApplication(), sp, hasHatched, currentStage)
+            }
+            onComplete("مجموع ستاره‌ها روی ${safeTotal.toPersianDigits()} تنظیم شد ✅")
+        }
+    }
+
+    fun adminAddCoins(amount: Int, onComplete: (String) -> Unit) {
+        viewModelScope.launch {
+            val safeAmount = amount.coerceAtLeast(0)
+            if (safeAmount == 0) {
+                onComplete("مقدار سکه نامعتبر است")
+                return@launch
+            }
+            rewardPreferences.adminAddCoins(safeAmount)
+            val soundEnabled = uiState.value.reminderSettings.soundEnabled
+            val vibrationEnabled = uiState.value.reminderSettings.vibrationEnabled
+            FeedbackManager.playSuccessSound(soundEnabled)
+            FeedbackManager.vibrateLight(getApplication(), vibrationEnabled)
+            onComplete("${safeAmount.toPersianDigits()} سکه اضافه شد ✅")
+        }
+    }
+
+    fun adminSetCoins(total: Int, onComplete: (String) -> Unit) {
+        viewModelScope.launch {
+            val safeTotal = total.coerceAtLeast(0)
+            rewardPreferences.adminSetCoins(safeTotal)
+            val soundEnabled = uiState.value.reminderSettings.soundEnabled
+            val vibrationEnabled = uiState.value.reminderSettings.vibrationEnabled
+            FeedbackManager.playSuccessSound(soundEnabled)
+            FeedbackManager.vibrateLight(getApplication(), vibrationEnabled)
+            onComplete("مجموع سکه‌ها روی ${safeTotal.toPersianDigits()} تنظیم شد ✅")
+        }
+    }
+
+    fun adminSetCreatureStage(stage: Int, onComplete: (String) -> Unit) {
+        viewModelScope.launch {
+            val safeStage = stage.coerceIn(1, 6)
+            rewardPreferences.adminSetCreatureStage(safeStage)
+            val soundEnabled = uiState.value.reminderSettings.soundEnabled
+            val vibrationEnabled = uiState.value.reminderSettings.vibrationEnabled
+            FeedbackManager.playSuccessSound(soundEnabled)
+            FeedbackManager.vibrateLight(getApplication(), vibrationEnabled)
+            val updatedState = rewardPreferences.getRewardState()
+            val currentStage = RewardEngine.stageForStars(updatedState.totalStars).stage
+            val hasHatched = currentStage >= 2
+            updatedState.chosenSpecies?.let { sp ->
+                cacheSpeciesState(getApplication(), sp, hasHatched, currentStage)
+            }
+            val stageName = RewardConfig.CREATURE_STAGES.firstOrNull { it.stage == safeStage }?.titlePersian ?: "مرحله $safeStage"
+            onComplete("سن موجود به «$stageName» تغییر یافت ✅")
+        }
+    }
+
+    fun adminUnlockAllItems(onComplete: (String) -> Unit) {
+        viewModelScope.launch {
+            rewardPreferences.adminUnlockAllItems()
+            val soundEnabled = uiState.value.reminderSettings.soundEnabled
+            val vibrationEnabled = uiState.value.reminderSettings.vibrationEnabled
+            FeedbackManager.playSuccessSound(soundEnabled)
+            FeedbackManager.vibrateLight(getApplication(), vibrationEnabled)
+            onComplete("همه‌ی آیتم‌ها باز شدند ✅")
+        }
+    }
+
+    fun adminResetItemsToNormal(onComplete: (String) -> Unit) {
+        viewModelScope.launch {
+            rewardPreferences.adminResetItemsToNormal()
+            val soundEnabled = uiState.value.reminderSettings.soundEnabled
+            val vibrationEnabled = uiState.value.reminderSettings.vibrationEnabled
+            FeedbackManager.playSuccessSound(soundEnabled)
+            FeedbackManager.vibrateLight(getApplication(), vibrationEnabled)
+            onComplete("آیتم‌ها به حالت عادی برگشتند ✅")
         }
     }
 }

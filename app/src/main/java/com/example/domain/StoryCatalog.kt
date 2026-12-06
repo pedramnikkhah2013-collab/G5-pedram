@@ -92,6 +92,10 @@ object StoryCatalog {
         return "${prefix}_$kind"
     }
 
+    fun tapPoolKeyFor(species: CreatureSpecies): String = "${species.id}_tap"
+
+    fun sleepyPoolKeyFor(species: CreatureSpecies): String = "${species.id}_sleepy"
+
     fun teasePoolFor(species: CreatureSpecies?, isEgg: Boolean): List<String> {
         return if (isEgg) {
             EGG_TEASE_LINES

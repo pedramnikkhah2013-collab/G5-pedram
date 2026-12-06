@@ -24,28 +24,36 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationAdd
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.SentimentVerySatisfied
 import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.local.ReminderSettings
 import com.example.domain.ScreenHintId
 import com.example.notifications.NotificationHelper
+import com.example.ui.components.AdminMenuDialog
 import com.example.ui.components.LibrarianScreenHintCard
 import com.example.ui.components.pressScale
 import com.example.util.formatTimePersian
@@ -64,6 +72,16 @@ fun SettingsScreen(
     onDismissScreenHint: () -> Unit = {},
     onReplayTutorial: () -> Unit = {},
     onNotificationPermissionDenied: () -> Unit = {},
+    currentStars: Int = 0,
+    currentCoins: Int = 0,
+    currentStage: Int = 1,
+    onAdminAddStars: (Int, (String) -> Unit) -> Unit = { _, _ -> },
+    onAdminSetStars: (Int, (String) -> Unit) -> Unit = { _, _ -> },
+    onAdminAddCoins: (Int, (String) -> Unit) -> Unit = { _, _ -> },
+    onAdminSetCoins: (Int, (String) -> Unit) -> Unit = { _, _ -> },
+    onAdminSetStage: (Int, (String) -> Unit) -> Unit = { _, _ -> },
+    onAdminUnlockAllItems: ((String) -> Unit) -> Unit = {},
+    onAdminResetItems: ((String) -> Unit) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -76,6 +94,10 @@ fun SettingsScreen(
             onNotificationPermissionDenied()
         }
     }
+
+    var accessCodeInput by remember { mutableStateOf("") }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var showAdminDialog by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -202,7 +224,112 @@ fun SettingsScreen(
                     rowTag = "settings_replay_tutorial_row"
                 )
             }
+
+            // Small Access Code Section at bottom
+            item {
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("access_code_section")
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Key,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "کد دسترسی",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = accessCodeInput,
+                                onValueChange = {
+                                    accessCodeInput = it
+                                    if (errorMessage != null) errorMessage = null
+                                },
+                                placeholder = { Text("کد دسترسی...") },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("access_code_input")
+                            )
+
+                            Button(
+                                onClick = {
+                                    if (accessCodeInput == "aNRavaGk11") {
+                                        errorMessage = null
+                                        accessCodeInput = ""
+                                        showAdminDialog = true
+                                    } else {
+                                        errorMessage = "کد درست نیست"
+                                    }
+                                },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("access_code_submit_button")
+                            ) {
+                                Text("تأیید")
+                            }
+                        }
+
+                        if (errorMessage != null) {
+                            Text(
+                                text = errorMessage!!,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.testTag("access_code_error_text")
+                            )
+                        }
+                    }
+                }
+            }
         }
+
+        AdminMenuDialog(
+            show = showAdminDialog,
+            onDismiss = { showAdminDialog = false },
+            currentStars = currentStars,
+            currentCoins = currentCoins,
+            currentStage = currentStage,
+            onAddStars = onAdminAddStars,
+            onSetStars = onAdminSetStars,
+            onAddCoins = onAdminAddCoins,
+            onSetCoins = onAdminSetCoins,
+            onSetStage = onAdminSetStage,
+            onUnlockAllItems = onAdminUnlockAllItems,
+            onResetItems = onAdminResetItems
+        )
     }
 }
 

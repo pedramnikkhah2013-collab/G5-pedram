@@ -18,6 +18,7 @@ import com.example.domain.CheekyTrackerState
 import com.example.domain.CollectibleItem
 import com.example.domain.CreatureSpecies
 import com.example.domain.EquippedLoadout
+import com.example.domain.G5GameConfig
 import com.example.domain.ItemCategory
 import com.example.domain.LinePoolState
 import com.example.domain.RewardConfig
@@ -127,6 +128,8 @@ class RewardPreferences(private val context: Context) {
                     CreatureSpecies.entries.forEach { sp ->
                         add("${sp.id}_tease")
                         add("${sp.id}_normal")
+                        add("${sp.id}_tap")
+                        add("${sp.id}_sleepy")
                     }
                 }
                 allPoolKeys.forEach { poolKey ->
@@ -366,6 +369,12 @@ class RewardPreferences(private val context: Context) {
         }
     }
 
+    suspend fun saveLinePoolDeck(poolKey: String, deckState: LinePoolState) {
+        context.rewardDataStore.edit { prefs ->
+            prefs[Keys.deckKey(poolKey)] = deckState.serialize()
+        }
+    }
+
     suspend fun recordReview(
         rating: ReviewRating,
         todayEpochDay: Long = currentLocalEpochDay(),
@@ -488,5 +497,101 @@ class RewardPreferences(private val context: Context) {
             ItemCategory.ACCESSORY -> if (equip) prefs[Keys.EQUIPPED_ACCESSORY] = item.id else prefs.remove(Keys.EQUIPPED_ACCESSORY)
             ItemCategory.BACKGROUND -> prefs[Keys.EQUIPPED_BACKGROUND] = if (equip) item.id else ShopCatalog.DEFAULT_BACKGROUND_ID
         }
+    }
+
+    suspend fun adminAddStars(amount: Int): Int {
+        var updated = 0
+        context.rewardDataStore.edit { prefs ->
+            sanitizeAndMigrate(prefs)
+            val current = (prefs[Keys.TOTAL_STARS] ?: 0).coerceAtLeast(0)
+            updated = (current + amount).coerceAtLeast(0)
+            prefs[Keys.TOTAL_STARS] = updated
+        }
+        return updated
+    }
+
+    suspend fun adminSetStars(total: Int): Int {
+        val safeTotal = total.coerceAtLeast(0)
+        context.rewardDataStore.edit { prefs ->
+            sanitizeAndMigrate(prefs)
+            prefs[Keys.TOTAL_STARS] = safeTotal
+        }
+        return safeTotal
+    }
+
+    suspend fun adminAddCoins(amount: Int): Int {
+        var updated = 0
+        context.rewardDataStore.edit { prefs ->
+            sanitizeAndMigrate(prefs)
+            val current = (prefs[Keys.COINS] ?: (prefs[Keys.TOTAL_STARS] ?: 0)).coerceAtLeast(0)
+            updated = (current + amount).coerceAtLeast(0)
+            prefs[Keys.COINS] = updated
+        }
+        return updated
+    }
+
+    suspend fun adminSetCoins(total: Int): Int {
+        val safeTotal = total.coerceAtLeast(0)
+        context.rewardDataStore.edit { prefs ->
+            sanitizeAndMigrate(prefs)
+            prefs[Keys.COINS] = safeTotal
+        }
+        return safeTotal
+    }
+
+    suspend fun adminSetCreatureStage(stage: Int): Int {
+        val targetStars = when (stage) {
+            1 -> 0
+            2 -> G5GameConfig.STAGE_2_BABY_STARS
+            3 -> G5GameConfig.STAGE_3_KID_STARS
+            4 -> G5GameConfig.STAGE_4_TEEN_STARS
+            5 -> G5GameConfig.STAGE_5_GROWN_STARS
+            6 -> G5GameConfig.STAGE_6_LEGENDARY_STARS
+            else -> 0
+        }
+        context.rewardDataStore.edit { prefs ->
+            sanitizeAndMigrate(prefs)
+            prefs[Keys.TOTAL_STARS] = targetStars
+        }
+        return targetStars
+    }
+
+    suspend fun adminUnlockAllItems(): Set<String> {
+        val allCatalogIds = ShopCatalog.ITEMS.map { it.id }.toSet() + ShopCatalog.STARTER_UNLOCKED_IDS
+        context.rewardDataStore.edit { prefs ->
+            sanitizeAndMigrate(prefs)
+            prefs[Keys.UNLOCKED_ITEMS] = allCatalogIds
+        }
+        return allCatalogIds
+    }
+
+    suspend fun adminResetItemsToNormal(): Set<String> {
+        var normalUnlocked: Set<String> = emptySet()
+        context.rewardDataStore.edit { prefs ->
+            val earnedFromAchievements: Set<String> = (prefs[Keys.UNLOCKED_ACHIEVEMENTS] ?: emptySet<String>())
+                .mapNotNull { achId: String -> AchievementId.entries.firstOrNull { it.id == achId } }
+                .flatMap { ach: AchievementId ->
+                    listOf(ach.rewardItemId) + ShopCatalog.ITEMS.filter { it.achievementRequirement == ach }.map { it.id }
+                }.toSet()
+            normalUnlocked = ShopCatalog.STARTER_UNLOCKED_IDS + earnedFromAchievements
+            prefs[Keys.UNLOCKED_ITEMS] = normalUnlocked
+
+            listOf(
+                Keys.EQUIPPED_HAT,
+                Keys.EQUIPPED_GLASSES,
+                Keys.EQUIPPED_CAPE,
+                Keys.EQUIPPED_ACCESSORY
+            ).forEach { key ->
+                val id = prefs[key]
+                if (id != null && id !in normalUnlocked) {
+                    prefs.remove(key)
+                }
+            }
+            val bg = prefs[Keys.EQUIPPED_BACKGROUND]
+            if (bg != null && bg !in normalUnlocked) {
+                prefs[Keys.EQUIPPED_BACKGROUND] = ShopCatalog.DEFAULT_BACKGROUND_ID
+            }
+        }
+        return normalUnlocked
     }
 }

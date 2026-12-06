@@ -86,7 +86,10 @@ object LinePoolDeck {
         random: Random = Random.Default
     ): LinePickResult {
         require(pool.isNotEmpty()) { "Line pool must not be empty" }
-        val validRemaining = state.remainingIndices.filter { it in pool.indices }.toMutableList()
+        val validRemaining = state.remainingIndices
+            .filter { it in pool.indices }
+            .distinct()
+            .toMutableList()
         val queue = if (validRemaining.isNotEmpty()) {
             if (validRemaining.size > 1 && validRemaining.first() == state.lastShownIndex) {
                 val swapIdx = 1 + random.nextInt(validRemaining.size - 1)
