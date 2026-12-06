@@ -60,6 +60,6 @@ object G5GameConfig {
     const val SPLASH_DURATION_MS = 1850L
     const val REVIEW_TIME_TICK_MS = 15_000L
     const val CHEEKY_BANNER_DURATION_MS = 3100L
-    const val TAP_BUBBLE_COOLDOWN_MS = 1000L
+    const val TAP_BUBBLE_COOLDOWN_MS = 300L
     const val TAP_BUBBLE_DURATION_MS = 3000L
 }

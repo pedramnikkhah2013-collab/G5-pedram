@@ -305,26 +305,26 @@ fun computeAnchorSpec(
         CreatureSpecies.MOSS -> {
             val shellRx = unit * 0.92f * stageScale
             val shellRy = unit * 0.64f * stageScale
-            val headRx = unit * 0.56f * (0.92f + (s - 2) * 0.035f)
-            val headRy = headRx * 0.90f
+            val headRx = unit * 0.60f * (0.92f + (s - 2) * 0.035f)
+            val headRy = headRx * 0.91f
             val headCy = cy - shellRy * (0.14f + if (s >= 4) 0.16f else 0.02f)
-            val eyeR = headRx * 0.24f
+            val eyeR = headRx * 0.275f
             CreatureAnchorSpec(
                 headCenterY = headCy,
                 headTopY = headCy - headRy,
                 headRx = headRx,
                 eyeY = headCy + headRy * 0.02f,
-                eyeDx = headRx * 0.40f,
+                eyeDx = headRx * 0.42f,
                 eyeR = eyeR,
-                mouthY = headCy + headRy * 0.42f,
+                mouthY = headCy + headRy * 0.44f,
                 neckY = headCy + headRy * 0.88f,
                 bodyRx = shellRx,
                 bodyRy = shellRy,
-                capeTopY = headCy + headRy * 0.65f,
+                capeTopY = headCy + headRy * 0.64f,
                 capeBottomY = cy + shellRy * 0.78f,
-                hatScale = headRx * 0.95f,
+                hatScale = headRx * 0.88f,
                 itemScale = unit * stageScale,
-                lanternPos = Offset(cx - shellRx * 1.12f, cy - shellRy * 0.16f)
+                lanternPos = Offset(cx - shellRx * 1.12f, cy - shellRy * 0.22f)
             )
         }
         CreatureSpecies.WAVE -> {
@@ -389,8 +389,8 @@ fun computeAnchorSpec(
                 eyeY = headCy + headRy * 0.04f,
                 eyeDx = headRx * 0.39f,
                 eyeR = eyeR,
-                mouthY = headCy + headRy * 0.40f,
-                neckY = headCy + headRy * 0.86f,
+                mouthY = headCy + headRy * 0.38f,
+                neckY = headCy + headRy * 0.76f,
                 bodyRx = bodyRx,
                 bodyRy = bodyRy,
                 capeTopY = headCy + headRy * 0.68f,
@@ -532,7 +532,7 @@ private fun DrawScope.drawKawaiiEyesAndFace(
     }
     val irisGlow = when (species) {
         CreatureSpecies.SPARK -> Color(0xFFFFB26B)
-        CreatureSpecies.MOSS -> Color(0xFF88E0A8)
+        CreatureSpecies.MOSS -> Color(0xFF9DF0B8)
         CreatureSpecies.WAVE -> Color(0xFF7BE8FF)
         CreatureSpecies.STAR -> Color(0xFFFFE17D)
         CreatureSpecies.SHADOW -> Color(0xFFE7AEFF)
@@ -598,7 +598,7 @@ private fun DrawScope.drawKawaiiEyesAndFace(
             if (isCheekyTease) {
                 val lidColor = when (species) {
                     CreatureSpecies.SPARK -> Color(0xFFFFAE7D)
-                    CreatureSpecies.MOSS -> Color(0xFFE3F0D4)
+                    CreatureSpecies.MOSS -> Color(0xFFEEF7E4)
                     CreatureSpecies.WAVE -> Color(0xFFB4EFFC)
                     CreatureSpecies.STAR -> Color(0xFFEDE4FF)
                     CreatureSpecies.SHADOW -> Color(0xFFD0C0F0)
@@ -642,7 +642,7 @@ private fun DrawScope.drawKawaiiEyesAndFace(
             } else if (mood == GeeMood.SLEEPY) {
                 val lidColor = when (species) {
                     CreatureSpecies.SPARK -> Color(0xFFFFAE7D)
-                    CreatureSpecies.MOSS -> Color(0xFFE3F0D4)
+                    CreatureSpecies.MOSS -> Color(0xFFEEF7E4)
                     CreatureSpecies.WAVE -> Color(0xFFB4EFFC)
                     CreatureSpecies.STAR -> Color(0xFFEDE4FF)
                     CreatureSpecies.SHADOW -> Color(0xFFD0C0F0)

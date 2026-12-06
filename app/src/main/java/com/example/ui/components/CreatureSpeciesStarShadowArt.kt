@@ -348,7 +348,7 @@ internal fun DrawScope.drawShadowGhostCat(
     }
 
     // 4. Signature Marshmallow Cat Paws with TINY PINK PAW BEANS!
-    val pawY = cy + ry * 0.28f + floatWave * unit * 0.03f
+    val pawY = cy + ry * 0.44f + floatWave * unit * 0.03f
     val pawScale = if (s == 2) 0.82f else 1.0f
     listOf(-1f, 1f).forEach { dir ->
         val px = cx + dir * rx * 0.40f

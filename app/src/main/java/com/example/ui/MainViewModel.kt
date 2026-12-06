@@ -765,28 +765,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             scheduleTapDeckPersist(poolKey, pickResult.nextState)
         } else {
             viewModelScope.launch {
-                val pickResult = synchronized(tapDeckLock) {
+                val persistedDecks = runCatching { rewardPreferences.getRewardState().linePoolDecks }
+                    .getOrDefault(emptyMap())
+                val resolvedPick = synchronized(tapDeckLock) {
+                    if (!lineDecksLoaded) {
+                        persistedDecks.forEach { (key, deck) ->
+                            if (key !in inMemoryLineDecks) {
+                                inMemoryLineDecks[key] = deck
+                            }
+                        }
+                        lineDecksLoaded = true
+                    }
                     val currentDeck = inMemoryLineDecks[poolKey] ?: LinePoolState()
                     val picked = StoryCatalog.pickFromDeck(pool, currentDeck)
                     inMemoryLineDecks[poolKey] = picked.nextState
                     picked
-                }
-                val persistedDecks = runCatching { rewardPreferences.getRewardState().linePoolDecks }
-                    .getOrDefault(emptyMap())
-                val resolvedPick = synchronized(tapDeckLock) {
-                    persistedDecks.forEach { (key, deck) ->
-                        if (key !in inMemoryLineDecks) {
-                            inMemoryLineDecks[key] = deck
-                        }
-                    }
-                    lineDecksLoaded = true
-                    if (poolKey in persistedDecks) {
-                        val picked = StoryCatalog.pickFromDeck(pool, persistedDecks.getValue(poolKey))
-                        inMemoryLineDecks[poolKey] = picked.nextState
-                        picked
-                    } else {
-                        pickResult
-                    }
                 }
                 showTapBubbleForDuration(resolvedPick.line)
                 scheduleTapDeckPersist(poolKey, resolvedPick.nextState)

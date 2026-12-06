@@ -1,11 +1,14 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -248,11 +251,11 @@ private fun HomeHeader(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = if (hasHatched && speciesLabel != null) {
-                    "$companionName • $speciesLabel"
-                } else {
-                    "همراه و کمک‌دست یادگیری تو"
-                },
+                text = formatHomeSubtitle(
+                    companionName = companionName,
+                    hasHatched = hasHatched,
+                    speciesLabel = speciesLabel
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
@@ -328,6 +331,25 @@ private fun HomeHeader(
                 }
             }
         }
+    }
+}
+
+internal fun formatHomeSubtitle(
+    companionName: String,
+    hasHatched: Boolean,
+    speciesLabel: String?
+): String {
+    if (!hasHatched || speciesLabel.isNullOrBlank()) {
+        return "همراه و کمک‌دست یادگیری تو"
+    }
+    fun normalize(value: String): String = value
+        .replace("\u200C", "")
+        .replace(Regex("[\u064B-\u065F\u0670\\s]+"), "")
+        .trim()
+    return if (normalize(companionName) == normalize(speciesLabel)) {
+        speciesLabel
+    } else {
+        "$companionName • $speciesLabel"
     }
 }
 
@@ -506,13 +528,25 @@ private fun CreatureCompanionCenterpieceCard(
                         .align(Alignment.TopCenter)
                         .padding(top = 10.dp, start = 14.dp, end = 14.dp)
                 ) {
-                    Text(
-                        text = speechBubble,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = Color(0xFF1B2430),
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                    )
+                    AnimatedContent(
+                        targetState = speechBubble,
+                        transitionSpec = {
+                            (fadeIn(animationSpec = tween(140)) +
+                                scaleIn(initialScale = 0.96f, animationSpec = tween(140)))
+                                .togetherWith(fadeOut(animationSpec = tween(90)))
+                        },
+                        label = "tap_speech_bubble_text"
+                    ) { bubbleText ->
+                        Text(
+                            text = bubbleText,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color(0xFF1B2430),
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                                .testTag("home_speech_bubble_text")
+                        )
+                    }
                 }
 
                 Surface(

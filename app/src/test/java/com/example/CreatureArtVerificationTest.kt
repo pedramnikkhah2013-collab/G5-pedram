@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import com.example.domain.CreatureSpecies
 import com.example.domain.GeeMood
+import com.example.domain.ItemCategory
 import com.example.domain.ShopCatalog
 import com.example.ui.components.computeAnchorSpec
 import com.example.ui.components.drawEquippedAccessory
@@ -18,6 +19,7 @@ import com.example.ui.components.drawEquippedCape
 import com.example.ui.components.drawEquippedGlasses
 import com.example.ui.components.drawEquippedHat
 import com.example.ui.components.drawMysteryEgg
+import com.example.ui.components.drawRoomBackground
 import com.example.ui.components.drawSpeciesCreatureBody
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -161,6 +163,45 @@ class CreatureArtVerificationTest {
         }
     }
 
+    @Test
+    fun allShopBackgroundsRenderDistinctlyAndRedesignBowTiesDifferVisibly() {
+        val bgItems = ShopCatalog.ITEMS.filter { it.category == ItemCategory.BACKGROUND }
+        val bgBitmaps = bgItems.associate { item ->
+            val size = 240
+            val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).asImageBitmap()
+            CanvasDrawScope().draw(
+                density = Density(1f),
+                layoutDirection = LayoutDirection.Rtl,
+                canvas = Canvas(bmp),
+                size = Size(size.toFloat(), size.toFloat())
+            ) {
+                drawRoomBackground(item.id, size.toFloat(), size.toFloat(), shimmer = 0.85f, idleWave = 0.9f)
+            }
+            item.id to bmp
+        }
+        val bgIds = bgBitmaps.keys.toList()
+        for (i in bgIds.indices) {
+            for (j in i + 1 until bgIds.size) {
+                val diff = countDifferentPixels(bgBitmaps[bgIds[i]]!!, bgBitmaps[bgIds[j]]!!)
+                assertTrue(
+                    "Background ${bgIds[i]} and ${bgIds[j]} should look distinct (diff=$diff)",
+                    diff > 300
+                )
+            }
+        }
+
+        // Verify Simple Red Bow Tie vs Ruby Bow Tie render visibly different on all 5 creatures
+        CreatureSpecies.entries.forEach { species ->
+            val simpleBmp = renderCreatureBitmap(species, stage = 4, mood = GeeMood.HAPPY, accId = "acc_red_bowtie_simple")
+            val rubyBmp = renderCreatureBitmap(species, stage = 4, mood = GeeMood.HAPPY, accId = "acc_red_bowtie")
+            val diff = countDifferentPixels(simpleBmp, rubyBmp)
+            assertTrue(
+                "${species.id}: acc_red_bowtie and acc_red_bowtie_simple should look visually distinct (diff=$diff)",
+                diff > 15
+            )
+        }
+    }
+
     private fun renderEggBitmap(species: CreatureSpecies, isCheekyTease: Boolean = false): ImageBitmap {
         val size = 240
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).asImageBitmap()
@@ -210,7 +251,7 @@ class CreatureArtVerificationTest {
             val cy = size * 0.60f
             val unit = size * 0.285f
             val anchor = computeAnchorSpec(species, stage, cx, cy, unit)
-            capeId?.let { drawEquippedCape(it, cx, anchor) }
+            capeId?.let { drawEquippedCape(it, cx, anchor, species = species, stage = stage) }
             drawSpeciesCreatureBody(
                 species = species,
                 stage = stage,
@@ -227,9 +268,9 @@ class CreatureArtVerificationTest {
                 hasEquippedGlasses = glassesId != null,
                 isCheekyTease = isCheekyTease
             )
-            accId?.let { drawEquippedAccessory(it, cx, anchor, 0.9f) }
+            accId?.let { drawEquippedAccessory(it, cx, anchor, 0.9f, species = species) }
             glassesId?.let { drawEquippedGlasses(it, cx, anchor) }
-            hatId?.let { drawEquippedHat(it, cx, anchor) }
+            hatId?.let { drawEquippedHat(it, cx, anchor, species = species, stage = stage) }
         }
         return bmp
     }

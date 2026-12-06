@@ -74,7 +74,13 @@ enum class BuyItemOutcome {
 
 class RewardPreferences(private val context: Context) {
     companion object {
-        const val CURRENT_DATA_VERSION = 2
+        const val CURRENT_DATA_VERSION = 3
+        val REMOVED_ITEM_REFUND_COINS: Map<String, Int> = mapOf(
+            "glasses_star_pop" to 72,
+            "glasses_sparkle_stars" to 120,
+            "acc_angel_wings" to 80,
+            "acc_butterfly_wings" to 160
+        )
         private val VALID_CATALOG_ITEM_IDS: Set<String> =
             ShopCatalog.ITEMS.map { it.id }.toSet() + ShopCatalog.STARTER_UNLOCKED_IDS
     }
@@ -208,6 +214,26 @@ class RewardPreferences(private val context: Context) {
         }
     }
 
+    internal suspend fun seedRemovedItemsForTesting(
+        coins: Int,
+        unlockedIds: Set<String>,
+        equippedGlassesId: String?,
+        equippedAccessoryId: String?
+    ) {
+        context.rewardDataStore.edit { prefs ->
+            prefs.clear()
+            prefs[Keys.DATA_VERSION] = 2
+            prefs[Keys.COINS] = coins
+            prefs[Keys.UNLOCKED_ITEMS] = unlockedIds
+            if (equippedGlassesId != null) {
+                prefs[Keys.EQUIPPED_GLASSES] = equippedGlassesId
+            }
+            if (equippedAccessoryId != null) {
+                prefs[Keys.EQUIPPED_ACCESSORY] = equippedAccessoryId
+            }
+        }
+    }
+
     private fun sanitizeAndMigrate(prefs: MutablePreferences) {
         val legacyJewels = prefs[Keys.LEGACY_JEWELS]?.coerceAtLeast(0)
         if (prefs[Keys.TOTAL_STARS] == null && legacyJewels != null) {
@@ -245,15 +271,24 @@ class RewardPreferences(private val context: Context) {
             }
         }
 
+        val rawUnlocked = prefs[Keys.UNLOCKED_ITEMS] ?: emptySet()
+        val refundCoins = REMOVED_ITEM_REFUND_COINS.entries.sumOf { (removedId, refundPrice) ->
+            if (removedId in rawUnlocked) refundPrice else 0
+        }
+        if (refundCoins > 0) {
+            val baseCoins = (prefs[Keys.COINS] ?: safeStars).coerceAtLeast(0)
+            prefs[Keys.COINS] = baseCoins + refundCoins
+        }
+
         val rawAchSet: Set<String> = prefs[Keys.UNLOCKED_ACHIEVEMENTS] ?: emptySet<String>()
         val earnedFromAchievements: Set<String> = rawAchSet
             .mapNotNull { achId: String -> AchievementId.entries.firstOrNull { it.id == achId } }
             .flatMap { ach: AchievementId ->
                 listOf(ach.rewardItemId) + ShopCatalog.ITEMS.filter { it.achievementRequirement == ach }.map { it.id }
             }.toSet()
-        val validUnlocked = ((prefs[Keys.UNLOCKED_ITEMS] ?: emptySet()) intersect VALID_CATALOG_ITEM_IDS) +
+        val validUnlocked = (rawUnlocked intersect VALID_CATALOG_ITEM_IDS) +
             ShopCatalog.STARTER_UNLOCKED_IDS + earnedFromAchievements
-        if (prefs[Keys.UNLOCKED_ITEMS] != validUnlocked) {
+        if (rawUnlocked != validUnlocked || Keys.UNLOCKED_ITEMS !in prefs) {
             prefs[Keys.UNLOCKED_ITEMS] = validUnlocked
         }
         listOf(

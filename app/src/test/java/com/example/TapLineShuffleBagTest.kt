@@ -272,7 +272,7 @@ class TapLineShuffleBagTest {
     }
 
     @Test
-    fun rapidTapsUnderOneSecondPlayAnimationWithoutAdvancingPointerOrSkippingLines() {
+    fun rapidTapsUnder300MsPlayAnimationWithoutSkippingWhileOver300MsAdvanceCrisply() {
         runBlocking {
             val species = CreatureSpecies.STAR
             prepareHatchedCreature(species)
@@ -298,14 +298,14 @@ class TapLineShuffleBagTest {
                 val firstTriggerId = vm.uiState.value.homeGeeCueTriggerId
                 shownLines.add(firstLine)
 
-                // 3 rapid taps at +200ms, +500ms, +950ms -> animation trigger updates, bubble text stays, pointer does NOT move
-                listOf(200L, 300L, 450L).fold(firstTriggerId) { prevTriggerId, delta ->
+                // 3 ultra-rapid taps at +80ms, +160ms, +250ms (<300ms) -> animation cue updates, bubble stays, pointer does NOT move
+                listOf(80L, 80L, 90L).fold(firstTriggerId) { prevTriggerId, delta ->
                     fakeClock += delta
                     vm.onTapGee()
                     Shadows.shadowOf(Looper.getMainLooper()).idle()
                     val newTriggerId = vm.uiState.value.homeGeeCueTriggerId
                     assertNotEquals("Rapid tap should still trigger animation cue", prevTriggerId, newTriggerId)
-                    assertEquals("Rapid tap <1s must keep same speech bubble text", firstLine, vm.uiState.value.homeGeeMessage)
+                    assertEquals("Rapid tap <300ms must keep same speech bubble text", firstLine, vm.uiState.value.homeGeeMessage)
                     newTriggerId
                 }
 
@@ -318,13 +318,13 @@ class TapLineShuffleBagTest {
                 }
                 assertEquals(29, rewardPrefs.getRewardState().linePoolDecks[poolKey]?.remainingIndices?.size)
 
-                // Advance past 1000ms from Tap 1 (50,000 + 1,050 = 51,050ms) and complete remaining 29 taps
-                fakeClock = 51_050L
+                // Advance past 300ms from Tap 1 (50,000 + 320 = 50,320ms) and complete remaining 29 taps at 320ms cadence
+                fakeClock = 50_320L
                 repeat(29) {
                     vm.onTapGee()
                     Shadows.shadowOf(Looper.getMainLooper()).idle()
                     shownLines.add(vm.uiState.value.homeGeeMessage)
-                    fakeClock += 1200L
+                    fakeClock += 320L
                 }
 
                 assertEquals(30, shownLines.distinct().size)

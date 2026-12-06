@@ -1,13 +1,18 @@
 package com.example
 
+import androidx.test.core.app.ApplicationProvider
+import com.example.data.local.RewardPreferences
 import com.example.domain.AchievementId
 import com.example.domain.CreatureSpecies
 import com.example.domain.ItemCategory
 import com.example.domain.ItemRarity
 import com.example.domain.ShopCatalog
+import com.example.ui.screens.formatHomeSubtitle
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -109,12 +114,9 @@ class NewShopItemsVerificationTest {
         assertEquals(ItemRarity.RARE, sci.rarity)
         assertEquals(55, sci.priceCoins)
 
-        val star = ShopCatalog.findItem("glasses_sparkle_stars")
-        assertNotNull(star)
-        assertEquals("عینک ستاره‌ای", star!!.namePersian)
-        assertEquals(ItemCategory.GLASSES, star.category)
-        assertEquals(ItemRarity.EPIC, star.rarity)
-        assertEquals(120, star.priceCoins)
+        assertNull(ShopCatalog.findItem("glasses_star_pop"))
+        assertNull(ShopCatalog.findItem("glasses_sparkle_stars"))
+        assertTrue(ShopCatalog.ITEMS.none { it.namePersian.contains("عینک ستاره‌ای") })
     }
 
     @Test
@@ -166,12 +168,15 @@ class NewShopItemsVerificationTest {
         assertEquals(ItemRarity.COMMON, scarf.rarity)
         assertEquals(20, scarf.priceCoins)
 
-        val wings = ShopCatalog.findItem("acc_angel_wings")
-        assertNotNull(wings)
-        assertEquals("بال‌های فرشته‌ای", wings!!.namePersian)
-        assertEquals(ItemCategory.ACCESSORY, wings.category)
-        assertEquals(ItemRarity.RARE, wings.rarity)
-        assertEquals(80, wings.priceCoins)
+        assertNull(ShopCatalog.findItem("acc_angel_wings"))
+        assertNull(ShopCatalog.findItem("acc_butterfly_wings"))
+        assertTrue(ShopCatalog.ITEMS.none { it.namePersian.contains("بال‌های") })
+
+        val rubyBowtie = ShopCatalog.findItem("acc_red_bowtie")
+        assertNotNull(rubyBowtie)
+        assertEquals("پاپیون یاقوتی", rubyBowtie!!.namePersian)
+        assertEquals(ItemRarity.EPIC, rubyBowtie.rarity)
+        assertEquals(120, rubyBowtie.priceCoins)
 
         val necklace = ShopCatalog.findItem("acc_star_necklace")
         assertNotNull(necklace)
@@ -179,13 +184,6 @@ class NewShopItemsVerificationTest {
         assertEquals(ItemCategory.ACCESSORY, necklace.category)
         assertEquals(ItemRarity.RARE, necklace.rarity)
         assertEquals(60, necklace.priceCoins)
-
-        val butterfly = ShopCatalog.findItem("acc_butterfly_wings")
-        assertNotNull(butterfly)
-        assertEquals("بال‌های پروانه‌ای", butterfly!!.namePersian)
-        assertEquals(ItemCategory.ACCESSORY, butterfly.category)
-        assertEquals(ItemRarity.EPIC, butterfly.rarity)
-        assertEquals(160, butterfly.priceCoins)
 
         val halo = ShopCatalog.findItem("acc_glowing_halo")
         assertNotNull(halo)
@@ -258,5 +256,96 @@ class NewShopItemsVerificationTest {
         assertEquals("میز چوبی کنار پنجره", defaultBg!!.namePersian)
         assertTrue(defaultBg.starterUnlocked)
         assertEquals(0, defaultBg.priceCoins)
+    }
+
+    @Test
+    fun expensiveItemsStrictlyCorrespondToHigherRaritiesInEveryCategory() {
+        ItemCategory.entries.forEach { category ->
+            val paidItems = ShopCatalog.ITEMS.filter {
+                it.category == category && !it.isAchievementExclusive && !it.starterUnlocked
+            }
+            val orderedTiers = listOf(ItemRarity.COMMON, ItemRarity.RARE, ItemRarity.EPIC, ItemRarity.LEGENDARY)
+            var maxPrevPrice = 0
+            orderedTiers.forEach { rarity ->
+                val tierItems = paidItems.filter { it.rarity == rarity }
+                if (tierItems.isNotEmpty()) {
+                    val minTierPrice = tierItems.minOf { it.priceCoins }
+                    assertTrue(
+                        "$category $rarity min price ($minTierPrice) must exceed previous tier max ($maxPrevPrice)",
+                        minTierPrice > maxPrevPrice
+                    )
+                    maxPrevPrice = tierItems.maxOf { it.priceCoins }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun removedBadItemsAreRefundedOnceAndClearedFromEquippedLoadout() {
+        runBlocking {
+            val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+            val rewardPrefs = RewardPreferences(app)
+            rewardPrefs.resetAllForTesting()
+
+            rewardPrefs.seedRemovedItemsForTesting(
+                coins = 25,
+                unlockedIds = setOf(
+                    "bg_old_library",
+                    "glasses_star_pop",
+                    "glasses_sparkle_stars",
+                    "acc_angel_wings",
+                    "acc_butterfly_wings"
+                ),
+                equippedGlassesId = "glasses_sparkle_stars",
+                equippedAccessoryId = "acc_butterfly_wings"
+            )
+            rewardPrefs.ensureMigrated()
+
+            val firstRead = rewardPrefs.getRewardState()
+            assertEquals(RewardPreferences.CURRENT_DATA_VERSION, firstRead.dataVersion)
+            assertEquals(25 + 72 + 120 + 80 + 160, firstRead.coins)
+            assertFalse("glasses_star_pop" in firstRead.unlockedItemIds)
+            assertFalse("glasses_sparkle_stars" in firstRead.unlockedItemIds)
+            assertFalse("acc_angel_wings" in firstRead.unlockedItemIds)
+            assertFalse("acc_butterfly_wings" in firstRead.unlockedItemIds)
+            assertNull(firstRead.equippedLoadout.glassesId)
+            assertNull(firstRead.equippedLoadout.accessoryId)
+
+            // Re-running migration and reading must NOT double refund
+            rewardPrefs.ensureMigrated()
+            val secondRead = rewardPrefs.getRewardState()
+            assertEquals(firstRead.coins, secondRead.coins)
+
+            rewardPrefs.resetAllForTesting()
+        }
+    }
+
+    @Test
+    fun homeSubtitleDoesNotDuplicateSpeciesNameWhenUnnamed() {
+        val speciesLabel = CreatureSpecies.MOSS.speciesLabelPersian
+        assertEquals(
+            speciesLabel,
+            formatHomeSubtitle(
+                companionName = speciesLabel,
+                hasHatched = true,
+                speciesLabel = speciesLabel
+            )
+        )
+        assertEquals(
+            "خزه‌جان • $speciesLabel",
+            formatHomeSubtitle(
+                companionName = "خزه‌جان",
+                hasHatched = true,
+                speciesLabel = speciesLabel
+            )
+        )
+        assertEquals(
+            "همراه و کمک‌دست یادگیری تو",
+            formatHomeSubtitle(
+                companionName = CreatureSpecies.MOSS.eggTitlePersian,
+                hasHatched = false,
+                speciesLabel = speciesLabel
+            )
+        )
     }
 }

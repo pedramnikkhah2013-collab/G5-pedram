@@ -825,16 +825,16 @@ class EndToEndQualityTest {
             assertTrue(RewardEngine.stageForStars(stateAfterReviews.totalStars).stage >= 2)
             assertTrue(stateAfterReviews.linePoolDecks.isNotEmpty())
 
-            // Name creature on hatch & claim shop item (acc_red_bowtie costs 14 coins)
+            // Name creature on hatch & claim shop item (acc_red_bowtie_simple costs 15 coins)
             vm1.dismissEvolutionWithName("موجک")
-            val bowtie = ShopCatalog.findItem("acc_red_bowtie")!!
+            val bowtie = ShopCatalog.findItem("acc_red_bowtie_simple")!!
             var buyMessage = ""
             vm1.buyShopItem(bowtie) { buyMessage = it }
             vm1.setTeasingEnabled(false)
             vm1.setSoundEnabled(false)
             repeat(25) {
                 Shadows.shadowOf(Looper.getMainLooper()).idle()
-                if (rewardPrefs.getRewardState().equippedLoadout.accessoryId == "acc_red_bowtie" &&
+                if (rewardPrefs.getRewardState().equippedLoadout.accessoryId == "acc_red_bowtie_simple" &&
                     rewardPrefs.getRewardState().creatureName == "موجک"
                 ) return@repeat
                 delay(40L)
@@ -864,9 +864,9 @@ class EndToEndQualityTest {
             assertEquals(CreatureSpecies.WAVE, reopenedReward.chosenSpecies)
             assertEquals("موجک", reopenedReward.creatureName)
             assertEquals(15, reopenedReward.totalStars)
-            assertEquals(1, reopenedReward.coins) // 15 - 14
-            assertEquals("acc_red_bowtie", reopenedReward.equippedLoadout.accessoryId)
-            assertTrue("acc_red_bowtie" in reopenedReward.unlockedItemIds)
+            assertEquals(0, reopenedReward.coins) // 15 - 15
+            assertEquals("acc_red_bowtie_simple", reopenedReward.equippedLoadout.accessoryId)
+            assertTrue("acc_red_bowtie_simple" in reopenedReward.unlockedItemIds)
             assertEquals(5, reopenedReward.cheekyTrackerState.consecutiveEasyCount)
             assertFalse(reopenedSettings.teasingEnabled)
             assertFalse(reopenedSettings.soundEnabled)
@@ -874,7 +874,7 @@ class EndToEndQualityTest {
             assertEquals(ReminderPreferences.CURRENT_DATA_VERSION, reopenedSettings.dataVersion)
             assertEquals(5, db.reviewLogDao().observeAllReviewLogs().first().size)
             assertEquals("موجک", vm2.uiState.value.creatureName)
-            assertEquals(1, vm2.uiState.value.creatureProgress.coins)
+            assertEquals(0, vm2.uiState.value.creatureProgress.coins)
         } finally {
             collectJob2.cancel()
             vm2.onForegroundStateChanged(false)

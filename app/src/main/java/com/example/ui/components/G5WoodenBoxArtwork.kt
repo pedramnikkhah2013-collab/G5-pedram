@@ -1035,11 +1035,12 @@ private fun DrawScope.drawFloatingSparklesAndMotes(
 /**
  * Draws the warm cozy wooden desk by a window with soft evening light (replaces old library room).
  */
-fun DrawScope.drawCozyEveningDeskRoom(w: Float, h: Float, shimmer: Float) {
+fun DrawScope.drawCozyEveningDeskRoom(w: Float, h: Float, shimmer: Float, idleWave: Float = 0f) {
+    val sway = sin(idleWave.toDouble()).toFloat()
     // Warm twilight wall
     drawRect(
         brush = Brush.verticalGradient(
-            colors = listOf(Color(0xFF26334E), Color(0xFF3E4668), Color(0xFF6B534A))
+            colors = listOf(Color(0xFF212D47), Color(0xFF394466), Color(0xFF6B534A))
         )
     )
 
@@ -1051,16 +1052,21 @@ fun DrawScope.drawCozyEveningDeskRoom(w: Float, h: Float, shimmer: Float) {
     val winRight = winLeft + winW
     val winBottom = winTop + winH
 
-    // Evening sky inside window panes
+    // Evening sky & distant hills inside window panes
     drawRoundRect(
         brush = Brush.verticalGradient(
-            colors = listOf(Color(0xFF192848), Color(0xFF374C78), Color(0xFFD68D67)),
+            colors = listOf(Color(0xFF172542), Color(0xFF344B77), Color(0xFFD68D67)),
             startY = winTop,
             endY = winBottom
         ),
         topLeft = Offset(winLeft, winTop),
         size = Size(winW, winH),
         cornerRadius = CornerRadius(12f, 12f)
+    )
+    drawOval(
+        color = Color(0xFF213152),
+        topLeft = Offset(winLeft + winW * 0.02f, winBottom - winH * 0.24f),
+        size = Size(winW * 0.96f, winH * 0.30f)
     )
 
     // Warm crescent evening moon & soft stars through window
@@ -1077,7 +1083,7 @@ fun DrawScope.drawCozyEveningDeskRoom(w: Float, h: Float, shimmer: Float) {
     drawStarDot(Offset(winLeft + winW * 0.26f, winTop + winH * 0.24f), minOf(w, h) * 0.015f, Color(0xFFFFF2C2).copy(alpha = shimmer))
     drawStarDot(Offset(winLeft + winW * 0.38f, winTop + winH * 0.36f), minOf(w, h) * 0.011f, Color.White.copy(alpha = 0.75f * shimmer))
 
-    // Wooden window frame & cross panes
+    // Wooden window frame, sill & cross panes
     drawRoundRect(
         color = Color(0xFF5D361E),
         topLeft = Offset(winLeft, winTop),
@@ -1096,6 +1102,12 @@ fun DrawScope.drawCozyEveningDeskRoom(w: Float, h: Float, shimmer: Float) {
         start = Offset(winLeft, winTop + winH * 0.52f),
         end = Offset(winRight, winTop + winH * 0.52f),
         strokeWidth = 4.5f
+    )
+    drawRoundRect(
+        color = Color(0xFF6B3F24),
+        topLeft = Offset(winLeft - w * 0.02f, winBottom - 2f),
+        size = Size(winW + w * 0.04f, h * 0.024f),
+        cornerRadius = CornerRadius(4f, 4f)
     )
 
     // Soft golden evening light beam falling from window across desk
@@ -1144,11 +1156,22 @@ fun DrawScope.drawCozyEveningDeskRoom(w: Float, h: Float, shimmer: Float) {
         strokeWidth = 1.6f
     )
 
+    // Cozy corner props on desk edges (stacked notebooks left, glowing candle/lamp right)
+    drawRoundRect(Color(0xFF2B5876), Offset(w * 0.05f, deskTop - h * 0.03f), Size(w * 0.14f, h * 0.045f), CornerRadius(4f, 4f))
+    drawRoundRect(Color(0xFFB54949), Offset(w * 0.06f, deskTop - h * 0.068f), Size(w * 0.12f, h * 0.040f), CornerRadius(4f, 4f))
+    drawCircle(
+        brush = Brush.radialGradient(listOf(Color(0xFFFFE588).copy(alpha = 0.34f * shimmer), Color.Transparent), Offset(w * 0.89f, deskTop - h * 0.08f), w * 0.16f),
+        radius = w * 0.16f,
+        center = Offset(w * 0.89f, deskTop - h * 0.08f)
+    )
+    drawRoundRect(Color(0xFFF3E5D0), Offset(w * 0.865f, deskTop - h * 0.07f), Size(w * 0.05f, h * 0.085f), CornerRadius(4f, 4f))
+    drawOval(Color(0xFFFFB703).copy(alpha = 0.92f), Offset(w * 0.878f, deskTop - h * 0.11f), Size(w * 0.024f, h * 0.042f))
+
     // Floating dust motes in the soft evening window light
-    drawCircle(Color(0xFFFFF3C4).copy(alpha = 0.55f * shimmer), radius = w * 0.011f, center = Offset(w * 0.30f, h * 0.38f))
-    drawCircle(Color(0xFFFFE599).copy(alpha = 0.48f * shimmer), radius = w * 0.009f, center = Offset(w * 0.70f, h * 0.34f))
-    drawStarDot(Offset(w * 0.24f, h * 0.56f), w * 0.016f, Color(0xFFFFD166).copy(alpha = 0.60f * shimmer))
-    drawStarDot(Offset(w * 0.76f, h * 0.54f), w * 0.015f, Color(0xFFFFF3B0).copy(alpha = 0.55f * shimmer))
+    drawCircle(Color(0xFFFFF3C4).copy(alpha = 0.55f * shimmer), radius = w * 0.011f, center = Offset(w * (0.30f + sway * 0.015f), h * 0.38f))
+    drawCircle(Color(0xFFFFE599).copy(alpha = 0.48f * shimmer), radius = w * 0.009f, center = Offset(w * (0.70f - sway * 0.015f), h * 0.34f))
+    drawStarDot(Offset(w * 0.24f, h * (0.56f + sway * 0.01f)), w * 0.016f, Color(0xFFFFD166).copy(alpha = 0.60f * shimmer))
+    drawStarDot(Offset(w * 0.76f, h * (0.54f - sway * 0.01f)), w * 0.015f, Color(0xFFFFF3B0).copy(alpha = 0.55f * shimmer))
 }
 
 /**

@@ -317,15 +317,27 @@ internal fun DrawScope.drawMossSpirit(
 ) {
     val s = stage.coerceIn(2, 6)
     val sway = sin(idleWave.toDouble()).toFloat()
-    val outline = Color(0xFF2F5B43)
-    val mossLight = Color(0xFFA6E3B0)
-    val mossMid = Color(0xFF5FB886)
-    val mossDeep = Color(0xFF3A8560)
-    val bodyCream = Color(0xFFF3FAEA)
-    val bodyShade = Color(0xFFD3E7C6)
-    val wood = Color(0xFF9E7051)
-    val sakura = Color(0xFFFFB5C8)
-    val pollen = Color(0xFFE9FF7A)
+    val swayCos = kotlin.math.cos(idleWave.toDouble()).toFloat()
+    val strokeW = unit * 0.034f
+    val outline = Color(0xFF2D5640)
+    val mossGlow = Color(0xFFC5F2C7)
+    val mossLight = Color(0xFF9BE0A7)
+    val mossMid = Color(0xFF56B27F)
+    val mossDeep = Color(0xFF337A57)
+    val veinColor = Color(0xFFE0F9DC)
+    val bodyHighlight = Color(0xFFFAFEF4)
+    val bodyCream = Color(0xFFEFF8E3)
+    val bodyShade = Color(0xFFCEE3C1)
+    val earBlush = Color(0xFFFFCAD4)
+    val woodLight = Color(0xFFB2815D)
+    val woodDark = Color(0xFF7D5337)
+    val sakura = Color(0xFFFFAEC4)
+    val sakuraSoft = Color(0xFFFFD9E4)
+    val blossomGold = Color(0xFFFFEA8A)
+    val skyPetal = Color(0xFFA7DCFF)
+    val mushroomCap = Color(0xFFFF856D)
+    val mushroomCapAlt = Color(0xFFFFB56B)
+    val pollen = Color(0xFFE9FF82)
 
     val shellRx = anchor.bodyRx
     val shellRy = anchor.bodyRy
@@ -333,208 +345,454 @@ internal fun DrawScope.drawMossSpirit(
     val shellTopY = cy - shellRy * 0.86f
     val headCy = anchor.headCenterY
     val headRx = anchor.headRx
-    val headRy = headRx * 0.90f
+    val headRy = headRx * 0.91f
 
-    // 1. Living Sprout / Sapling / Flowering Tree growing from the back of the mossy shell!
-    val treeBaseX = cx + shellRx * 0.14f
-    val treeBaseY = shellTopY + shellRy * 0.18f
-    rotate(degrees = sway * 2.5f, pivot = Offset(treeBaseX, treeBaseY)) {
+    fun drawLittleBlossom(center: Offset, petalR: Float, petalColor: Color, centerColor: Color = blossomGold) {
+        for (i in 0 until 5) {
+            val angle = -kotlin.math.PI / 2.0 + i * (2.0 * kotlin.math.PI / 5.0)
+            val px = center.x + (petalR * 0.86f * kotlin.math.cos(angle)).toFloat()
+            val py = center.y + (petalR * 0.86f * kotlin.math.sin(angle)).toFloat()
+            drawCircle(petalColor, radius = petalR * 0.62f, center = Offset(px, py))
+        }
+        drawCircle(centerColor, radius = petalR * 0.45f, center = center)
+    }
+
+    fun drawTinyMushroom(base: Offset, stemH: Float, capRx: Float, capColor: Color) {
+        val stemW = capRx * 0.66f
+        drawRoundRect(
+            brush = Brush.verticalGradient(listOf(bodyHighlight, bodyShade)),
+            topLeft = Offset(base.x - stemW * 0.5f, base.y - stemH),
+            size = Size(stemW, stemH + unit * 0.02f),
+            cornerRadius = CornerRadius(stemW * 0.4f, stemW * 0.4f)
+        )
+        drawRoundRect(
+            color = outline,
+            topLeft = Offset(base.x - stemW * 0.5f, base.y - stemH),
+            size = Size(stemW, stemH + unit * 0.02f),
+            cornerRadius = CornerRadius(stemW * 0.4f, stemW * 0.4f),
+            style = Stroke(strokeW * 0.72f, join = StrokeJoin.Round)
+        )
+        val capPath = Path().apply {
+            val capY = base.y - stemH * 0.78f
+            moveTo(base.x - capRx, capY)
+            cubicTo(
+                base.x - capRx * 0.95f, capY - capRx * 1.15f,
+                base.x + capRx * 0.95f, capY - capRx * 1.15f,
+                base.x + capRx, capY
+            )
+            quadraticTo(base.x, capY + capRx * 0.25f, base.x - capRx, capY)
+            close()
+        }
+        drawPath(capPath, capColor)
+        drawPath(capPath, outline, style = Stroke(strokeW * 0.72f, join = StrokeJoin.Round))
+        drawCircle(bodyHighlight.copy(alpha = 0.92f), radius = capRx * 0.20f, center = Offset(base.x - capRx * 0.34f, base.y - stemH * 0.78f - capRx * 0.38f))
+        drawCircle(bodyHighlight.copy(alpha = 0.88f), radius = capRx * 0.15f, center = Offset(base.x + capRx * 0.28f, base.y - stemH * 0.78f - capRx * 0.48f))
+    }
+
+    // 1. Living Sprout / Blossoming Spirit Tree on the back of the mossy shell
+    val treeBaseX = cx + shellRx * 0.16f
+    val treeBaseY = shellTopY + shellRy * 0.20f
+    rotate(degrees = sway * 2.8f, pivot = Offset(treeBaseX, treeBaseY)) {
         if (s == 2) {
-            // Baby: simple cute 2-leaf sprout on back
-            drawLine(
-                color = mossDeep,
-                start = Offset(treeBaseX, treeBaseY + unit * 0.04f),
-                end = Offset(treeBaseX, treeBaseY - unit * 0.24f),
-                strokeWidth = unit * 0.07f,
-                cap = StrokeCap.Round
-            )
-            rotate(-28f, Offset(treeBaseX, treeBaseY - unit * 0.22f)) {
-                drawOval(mossLight, Offset(treeBaseX - unit * 0.28f, treeBaseY - unit * 0.30f), Size(unit * 0.28f, unit * 0.14f))
-                drawOval(outline, Offset(treeBaseX - unit * 0.28f, treeBaseY - unit * 0.30f), Size(unit * 0.28f, unit * 0.14f), style = Stroke(unit * 0.025f))
+            // Baby: tender curved stem with 3 plump dewy leaves + tiny blossom bud
+            val stemPath = Path().apply {
+                moveTo(treeBaseX, treeBaseY + unit * 0.04f)
+                quadraticTo(treeBaseX - unit * 0.03f, treeBaseY - unit * 0.14f, treeBaseX + unit * 0.02f, treeBaseY - unit * 0.28f)
             }
-            rotate(28f, Offset(treeBaseX, treeBaseY - unit * 0.22f)) {
-                drawOval(mossMid, Offset(treeBaseX, treeBaseY - unit * 0.30f), Size(unit * 0.28f, unit * 0.14f))
-                drawOval(outline, Offset(treeBaseX, treeBaseY - unit * 0.30f), Size(unit * 0.28f, unit * 0.14f), style = Stroke(unit * 0.025f))
-            }
-        } else {
-            // Kid -> Legendary: growing wooden trunk & lush layered canopy behind head
-            val treeH = unit * (0.34f + (s - 3) * 0.14f)
-            val trunkW = unit * (0.12f + (s - 3) * 0.03f)
-            drawRoundRect(
-                color = wood,
-                topLeft = Offset(treeBaseX - trunkW / 2f, treeBaseY - treeH),
-                size = Size(trunkW, treeH + unit * 0.10f),
-                cornerRadius = CornerRadius(trunkW * 0.4f, trunkW * 0.4f)
-            )
-            drawRoundRect(
-                color = outline,
-                topLeft = Offset(treeBaseX - trunkW / 2f, treeBaseY - treeH),
-                size = Size(trunkW, treeH + unit * 0.10f),
-                cornerRadius = CornerRadius(trunkW * 0.4f, trunkW * 0.4f),
-                style = Stroke(unit * 0.025f)
-            )
-            val canopyR = unit * (0.24f + (s - 3) * 0.07f)
-            val canopyC = Offset(treeBaseX, treeBaseY - treeH)
-            drawCircle(mossDeep, radius = canopyR * 0.85f, center = Offset(canopyC.x - canopyR * 0.65f, canopyC.y + canopyR * 0.22f))
-            drawCircle(mossMid, radius = canopyR * 0.85f, center = Offset(canopyC.x + canopyR * 0.65f, canopyC.y + canopyR * 0.22f))
-            drawCircle(
-                brush = Brush.radialGradient(listOf(mossLight, mossMid, mossDeep), Offset(canopyC.x - canopyR * 0.25f, canopyC.y - canopyR * 0.25f), canopyR * 1.4f),
-                radius = canopyR,
-                center = canopyC
-            )
-            drawCircle(outline, radius = canopyR, center = canopyC, style = Stroke(unit * 0.028f))
+            drawPath(stemPath, mossDeep, style = Stroke(unit * 0.068f, cap = StrokeCap.Round))
+            drawPath(stemPath, outline, style = Stroke(strokeW * 0.75f, cap = StrokeCap.Round))
 
+            val sproutTip = Offset(treeBaseX + unit * 0.02f, treeBaseY - unit * 0.26f)
+            rotate(-34f, sproutTip) {
+                drawOval(
+                    brush = Brush.verticalGradient(listOf(mossGlow, mossMid)),
+                    topLeft = Offset(sproutTip.x - unit * 0.28f, sproutTip.y - unit * 0.08f),
+                    size = Size(unit * 0.28f, unit * 0.15f)
+                )
+                drawOval(outline, Offset(sproutTip.x - unit * 0.28f, sproutTip.y - unit * 0.08f), Size(unit * 0.28f, unit * 0.15f), style = Stroke(strokeW * 0.75f))
+            }
+            rotate(32f, sproutTip) {
+                drawOval(
+                    brush = Brush.verticalGradient(listOf(mossLight, mossDeep)),
+                    topLeft = Offset(sproutTip.x, sproutTip.y - unit * 0.08f),
+                    size = Size(unit * 0.28f, unit * 0.15f)
+                )
+                drawOval(outline, Offset(sproutTip.x, sproutTip.y - unit * 0.08f), Size(unit * 0.28f, unit * 0.15f), style = Stroke(strokeW * 0.75f))
+            }
+            drawCircle(sakura, radius = unit * 0.065f, center = Offset(sproutTip.x, sproutTip.y - unit * 0.06f))
+            drawCircle(outline, radius = unit * 0.065f, center = Offset(sproutTip.x, sproutTip.y - unit * 0.06f), style = Stroke(strokeW * 0.6f))
+        } else {
+            // Stages 3..6: organic curved wooden trunk + fluffy layered blossoming tree canopy
+            val treeH = unit * (0.34f + (s - 3) * 0.12f)
+            val trunkW = unit * (0.13f + (s - 3) * 0.025f)
+            val trunkTopY = treeBaseY - treeH
+            val trunkPath = Path().apply {
+                moveTo(treeBaseX - trunkW * 0.78f, treeBaseY + unit * 0.08f)
+                cubicTo(
+                    treeBaseX - trunkW * 0.42f, treeBaseY - treeH * 0.35f,
+                    treeBaseX - trunkW * 0.36f, treeBaseY - treeH * 0.78f,
+                    treeBaseX - trunkW * 0.40f, trunkTopY
+                )
+                lineTo(treeBaseX + trunkW * 0.40f, trunkTopY)
+                cubicTo(
+                    treeBaseX + trunkW * 0.42f, treeBaseY - treeH * 0.72f,
+                    treeBaseX + trunkW * 0.50f, treeBaseY - treeH * 0.32f,
+                    treeBaseX + trunkW * 0.85f, treeBaseY + unit * 0.08f
+                )
+                close()
+            }
+            drawPath(trunkPath, Brush.horizontalGradient(listOf(woodLight, woodDark), startX = treeBaseX - trunkW, endX = treeBaseX + trunkW))
+            drawPath(trunkPath, outline, style = Stroke(strokeW * 0.85f, join = StrokeJoin.Round))
+
+            // Side branch at Teen+
             if (s >= 4) {
-                // Flower buds / blossoms in canopy
-                drawCircle(sakura, radius = unit * 0.065f, center = Offset(canopyC.x - canopyR * 0.45f, canopyC.y - canopyR * 0.15f))
-                drawCircle(Color(0xFFFFF2A6), radius = unit * 0.06f, center = Offset(canopyC.x + canopyR * 0.40f, canopyC.y - canopyR * 0.22f))
+                drawLine(
+                    color = woodDark,
+                    start = Offset(treeBaseX + trunkW * 0.15f, treeBaseY - treeH * 0.48f),
+                    end = Offset(treeBaseX + trunkW * 1.45f, treeBaseY - treeH * 0.74f),
+                    strokeWidth = trunkW * 0.46f,
+                    cap = StrokeCap.Round
+                )
+            }
+
+            val canopyR = unit * (0.24f + (s - 3) * 0.06f)
+            val canopyC = Offset(treeBaseX, trunkTopY)
+
+            // Legendary soft golden canopy halo
+            if (s == 6) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(blossomGold.copy(alpha = 0.36f * shimmer), Color.Transparent),
+                        center = canopyC,
+                        radius = canopyR * 1.65f
+                    ),
+                    radius = canopyR * 1.65f,
+                    center = canopyC
+                )
+            }
+
+            val puffOffsets = if (s >= 5) {
+                listOf(
+                    Triple(-0.82f, 0.24f, 0.76f),
+                    Triple(0.84f, 0.22f, 0.78f),
+                    Triple(-0.46f, -0.36f, 0.78f),
+                    Triple(0.48f, -0.32f, 0.76f),
+                    Triple(0f, -0.10f, 1.02f)
+                )
+            } else {
+                listOf(
+                    Triple(-0.68f, 0.22f, 0.78f),
+                    Triple(0.68f, 0.22f, 0.78f),
+                    Triple(0f, -0.06f, 0.98f)
+                )
+            }
+            puffOffsets.forEach { (ox, oy, rScale) ->
+                val pc = Offset(canopyC.x + canopyR * ox, canopyC.y + canopyR * oy)
+                val pr = canopyR * rScale
+                drawCircle(outline, radius = pr + strokeW * 0.45f, center = pc)
+            }
+            puffOffsets.forEach { (ox, oy, rScale) ->
+                val pc = Offset(canopyC.x + canopyR * ox, canopyC.y + canopyR * oy)
+                val pr = canopyR * rScale
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(mossGlow, mossLight, mossMid, mossDeep),
+                        center = Offset(pc.x - pr * 0.28f, pc.y - pr * 0.32f),
+                        radius = pr * 1.45f
+                    ),
+                    radius = pr,
+                    center = pc
+                )
+            }
+            // Delicate leafy highlight arcs inside canopy
+            drawArc(
+                color = mossGlow.copy(alpha = 0.65f),
+                startAngle = 205f,
+                sweepAngle = 110f,
+                useCenter = false,
+                topLeft = Offset(canopyC.x - canopyR * 0.72f, canopyC.y - canopyR * 0.76f),
+                size = Size(canopyR * 1.2f, canopyR * 0.8f),
+                style = Stroke(strokeW * 0.7f, cap = StrokeCap.Round)
+            )
+
+            // Blossoms on tree canopy scaling cleanly from Kid -> Legendary
+            drawLittleBlossom(Offset(canopyC.x - canopyR * 0.42f, canopyC.y - canopyR * 0.16f), unit * 0.055f, sakura)
+            if (s >= 4) {
+                drawLittleBlossom(Offset(canopyC.x + canopyR * 0.44f, canopyC.y - canopyR * 0.24f), unit * 0.058f, sakuraSoft)
+                drawLittleBlossom(Offset(canopyC.x + canopyR * 0.12f, canopyC.y + canopyR * 0.18f), unit * 0.052f, sakura)
             }
             if (s >= 5) {
-                drawCircle(sakura, radius = unit * 0.07f, center = Offset(canopyC.x + canopyR * 0.10f, canopyC.y + canopyR * 0.15f))
-                drawCircle(Color(0xFFFFF2A6).copy(alpha = shimmer), radius = unit * 0.055f, center = Offset(canopyC.x - canopyR * 0.72f, canopyC.y + canopyR * 0.18f))
+                drawLittleBlossom(Offset(canopyC.x - canopyR * 0.76f, canopyC.y + canopyR * 0.20f), unit * 0.054f, sakuraSoft)
+                drawLittleBlossom(Offset(canopyC.x + canopyR * 0.78f, canopyC.y + canopyR * 0.14f), unit * 0.056f, sakura)
+            }
+            if (s == 6) {
+                drawLittleBlossom(Offset(canopyC.x, canopyC.y - canopyR * 0.56f), unit * 0.062f, Color(0xFFFFD1E0))
+                drawStarDot(Offset(canopyC.x - canopyR * 0.18f, canopyC.y - canopyR * 0.36f), unit * 0.055f, blossomGold.copy(alpha = shimmer))
+                drawStarDot(Offset(canopyC.x + canopyR * 0.56f, canopyC.y - canopyR * 0.42f), unit * 0.050f, Color.White.copy(alpha = shimmer))
             }
         }
     }
 
-    // 2. Domed Mossy Turtle Shell (horizontal dome clearly distinct from upright blobs)
+    // 2. Soft Rounded Mossy Shell with Fluffy Scalloped Texture & Leaf Veins
     val shellPath = Path().apply {
-        moveTo(cx - shellRx, shellBottomY - shellRy * 0.22f)
+        moveTo(cx - shellRx * 0.96f, shellBottomY - shellRy * 0.24f)
         cubicTo(
-            cx - shellRx * 1.04f, shellTopY + shellRy * 0.18f,
-            cx - shellRx * 0.50f, shellTopY,
+            cx - shellRx * 1.02f, shellTopY + shellRy * 0.14f,
+            cx - shellRx * 0.48f, shellTopY - shellRy * 0.02f,
             cx + shellRx * 0.08f, shellTopY
         )
         cubicTo(
-            cx + shellRx * 0.72f, shellTopY,
-            cx + shellRx * 1.06f, shellTopY + shellRy * 0.28f,
-            cx + shellRx, shellBottomY - shellRy * 0.18f
+            cx + shellRx * 0.68f, shellTopY,
+            cx + shellRx * 1.04f, shellTopY + shellRy * 0.24f,
+            cx + shellRx * 0.98f, shellBottomY - shellRy * 0.20f
         )
         cubicTo(
-            cx + shellRx * 0.60f, shellBottomY + shellRy * 0.04f,
-            cx - shellRx * 0.50f, shellBottomY + shellRy * 0.04f,
-            cx - shellRx, shellBottomY - shellRy * 0.22f
+            cx + shellRx * 0.58f, shellBottomY + shellRy * 0.04f,
+            cx - shellRx * 0.52f, shellBottomY + shellRy * 0.04f,
+            cx - shellRx * 0.96f, shellBottomY - shellRy * 0.24f
         )
         close()
     }
     drawPath(
         shellPath,
         brush = Brush.radialGradient(
-            colors = listOf(mossLight, mossMid, mossDeep),
-            center = Offset(cx + shellRx * 0.10f, shellTopY + shellRy * 0.30f),
-            radius = shellRx * 1.35f
+            colors = listOf(mossGlow, mossLight, mossMid, mossDeep),
+            center = Offset(cx + shellRx * 0.04f, shellTopY + shellRy * 0.28f),
+            radius = shellRx * 1.38f
         )
     )
-    // Soft mossy rim scallop along bottom of shell
-    drawArc(
-        color = mossLight.copy(alpha = 0.75f),
-        startAngle = 195f,
-        sweepAngle = 150f,
-        useCenter = false,
-        topLeft = Offset(cx - shellRx * 0.72f, shellTopY + shellRy * 0.14f),
-        size = Size(shellRx * 1.44f, shellRy * 0.62f),
-        style = Stroke(unit * 0.045f, cap = StrokeCap.Round)
-    )
-    drawPath(shellPath, outline, style = Stroke(unit * 0.036f, join = StrokeJoin.Round))
 
-    // Tiny decorative shell mushroom/flower at Grown+
-    if (s >= 5) {
-        drawCircle(sakura, radius = unit * 0.06f, center = Offset(cx + shellRx * 0.62f, shellBottomY - shellRy * 0.42f))
-        drawCircle(Color(0xFFFFF3B0), radius = unit * 0.03f, center = Offset(cx + shellRx * 0.62f, shellBottomY - shellRy * 0.42f))
+    // Fluffy scalloped moss clusters nestled smoothly along shell upper/side dome
+    listOf(
+        Triple(0.32f, 0.28f, 0.16f),
+        Triple(0.56f, 0.36f, 0.15f),
+        Triple(0.76f, 0.50f, 0.13f),
+        Triple(-0.56f, 0.40f, 0.14f)
+    ).forEach { (xr, yr, rr) ->
+        drawCircle(
+            brush = Brush.radialGradient(
+                listOf(mossGlow.copy(alpha = 0.72f), mossLight.copy(alpha = 0.10f)),
+                center = Offset(cx + shellRx * xr, shellTopY + shellRy * yr),
+                radius = shellRx * rr
+            ),
+            radius = shellRx * rr,
+            center = Offset(cx + shellRx * xr, shellTopY + shellRy * yr)
+        )
     }
 
-    // 3. Cream Tortoise-Deer Underbelly & 4 Sturdy Little Feet
-    drawOval(
-        brush = Brush.verticalGradient(listOf(bodyCream, bodyShade)),
-        topLeft = Offset(cx - shellRx * 0.86f, shellBottomY - shellRy * 0.34f),
-        size = Size(shellRx * 1.72f, shellRy * 0.48f)
+    // Soft leaf-vein botanical curves across the mossy shell
+    val veinMid = Path().apply {
+        moveTo(cx + shellRx * 0.08f, shellTopY + shellRy * 0.16f)
+        quadraticTo(cx + shellRx * 0.46f, shellTopY + shellRy * 0.42f, cx + shellRx * 0.80f, shellBottomY - shellRy * 0.34f)
+    }
+    drawPath(veinMid, veinColor.copy(alpha = 0.38f), style = Stroke(strokeW * 0.72f, cap = StrokeCap.Round))
+    drawLine(
+        color = veinColor.copy(alpha = 0.34f),
+        start = Offset(cx + shellRx * 0.38f, shellTopY + shellRy * 0.36f),
+        end = Offset(cx + shellRx * 0.58f, shellTopY + shellRy * 0.24f),
+        strokeWidth = strokeW * 0.56f,
+        cap = StrokeCap.Round
     )
-    listOf(-0.62f, -0.22f, 0.24f, 0.62f).forEach { fx ->
+    drawLine(
+        color = veinColor.copy(alpha = 0.34f),
+        start = Offset(cx + shellRx * 0.56f, shellTopY + shellRy * 0.49f),
+        end = Offset(cx + shellRx * 0.78f, shellTopY + shellRy * 0.38f),
+        strokeWidth = strokeW * 0.56f,
+        cap = StrokeCap.Round
+    )
+
+    drawPath(shellPath, outline, style = Stroke(strokeW, join = StrokeJoin.Round))
+
+    // Cute flowers & spotted mushrooms on mossy shell (increasing beauty across stages!)
+    drawLittleBlossom(Offset(cx + shellRx * 0.54f, shellBottomY - shellRy * 0.40f), unit * 0.056f, sakura)
+    if (s >= 3) {
+        drawTinyMushroom(
+            base = Offset(cx + shellRx * 0.72f, shellBottomY - shellRy * 0.30f),
+            stemH = unit * 0.095f,
+            capRx = unit * 0.095f,
+            capColor = mushroomCap
+        )
+        drawLittleBlossom(Offset(cx + shellRx * 0.44f, shellBottomY - shellRy * 0.58f), unit * 0.046f, skyPetal)
+    }
+    if (s >= 4) {
+        drawTinyMushroom(
+            base = Offset(cx + shellRx * 0.58f, shellBottomY - shellRy * 0.24f),
+            stemH = unit * 0.068f,
+            capRx = unit * 0.068f,
+            capColor = mushroomCapAlt
+        )
+    }
+    if (s >= 5) {
+        drawLittleBlossom(Offset(cx - shellRx * 0.62f, shellBottomY - shellRy * 0.42f), unit * 0.054f, Color(0xFFFFD8E6))
+    }
+
+    // 3. Cream Tortoise-Fawn Underbelly & 4 Cozy Rounded Feet
+    val bellyPath = Path().apply {
+        addOval(
+            androidx.compose.ui.geometry.Rect(
+                offset = Offset(cx - shellRx * 0.84f, shellBottomY - shellRy * 0.34f),
+                size = Size(shellRx * 1.68f, shellRy * 0.46f)
+            )
+        )
+    }
+    drawPath(bellyPath, Brush.verticalGradient(listOf(bodyCream, bodyShade)))
+    drawPath(bellyPath, outline.copy(alpha = 0.78f), style = Stroke(strokeW * 0.78f))
+
+    listOf(-0.60f, -0.22f, 0.24f, 0.62f).forEach { fx ->
         val footX = cx + shellRx * fx
         val footY = shellBottomY - unit * 0.02f
         drawRoundRect(
             brush = Brush.verticalGradient(listOf(bodyCream, mossMid)),
-            topLeft = Offset(footX - unit * 0.11f, footY - unit * 0.06f),
-            size = Size(unit * 0.22f, unit * 0.24f),
-            cornerRadius = CornerRadius(unit * 0.09f, unit * 0.09f)
+            topLeft = Offset(footX - unit * 0.115f, footY - unit * 0.06f),
+            size = Size(unit * 0.23f, unit * 0.23f),
+            cornerRadius = CornerRadius(unit * 0.105f, unit * 0.105f)
         )
         drawRoundRect(
             color = outline,
-            topLeft = Offset(footX - unit * 0.11f, footY - unit * 0.06f),
-            size = Size(unit * 0.22f, unit * 0.24f),
-            cornerRadius = CornerRadius(unit * 0.09f, unit * 0.09f),
-            style = Stroke(unit * 0.028f)
+            topLeft = Offset(footX - unit * 0.115f, footY - unit * 0.06f),
+            size = Size(unit * 0.23f, unit * 0.23f),
+            cornerRadius = CornerRadius(unit * 0.105f, unit * 0.105f),
+            style = Stroke(strokeW * 0.82f)
         )
     }
 
-    // 4. Deer-Spirit Neck & Round Chubby Head emerging cleanly on front-left/center of shell
+    // 4. Graceful Neck (Teen+) + Natural Fawn Ears + Properly Attached Antlers
     if (s >= 4) {
-        // Taller graceful deer-spirit neck at Teen+
         drawRoundRect(
             brush = Brush.verticalGradient(listOf(bodyCream, bodyShade)),
-            topLeft = Offset(cx - headRx * 0.42f, headCy + headRy * 0.30f),
-            size = Size(headRx * 0.84f, shellBottomY - headCy - headRy * 0.40f),
+            topLeft = Offset(cx - headRx * 0.40f, headCy + headRy * 0.30f),
+            size = Size(headRx * 0.80f, shellBottomY - headCy - headRy * 0.38f),
             cornerRadius = CornerRadius(unit * 0.16f, unit * 0.16f)
         )
     }
 
-    // Floppy leaf-shaped deer ears attached cleanly on both sides of head
+    // Soft natural rounded fawn ears (NO awkward floating leaf-ears!)
     listOf(-1f, 1f).forEach { dir ->
-        val earPivot = Offset(cx + dir * headRx * 0.82f, headCy - headRy * 0.18f)
-        rotate(degrees = dir * (18f + sway * 4f), pivot = earPivot) {
+        val earBase = Offset(cx + dir * headRx * 0.78f, headCy - headRy * 0.26f)
+        rotate(degrees = dir * (28f + sway * 2.5f), pivot = earBase) {
             val earPath = Path().apply {
-                moveTo(earPivot.x, earPivot.y)
+                moveTo(earBase.x - dir * unit * 0.04f, earBase.y + unit * 0.06f)
                 cubicTo(
-                    earPivot.x + dir * unit * 0.24f, earPivot.y - unit * 0.14f,
-                    earPivot.x + dir * unit * 0.46f, earPivot.y + unit * 0.02f,
-                    earPivot.x + dir * unit * 0.44f, earPivot.y + unit * 0.16f
+                    earBase.x + dir * unit * 0.14f, earBase.y - unit * 0.20f,
+                    earBase.x + dir * unit * 0.34f, earBase.y - unit * 0.18f,
+                    earBase.x + dir * unit * 0.32f, earBase.y + unit * 0.04f
                 )
                 cubicTo(
-                    earPivot.x + dir * unit * 0.24f, earPivot.y + unit * 0.22f,
-                    earPivot.x + dir * unit * 0.06f, earPivot.y + unit * 0.12f,
-                    earPivot.x, earPivot.y
+                    earBase.x + dir * unit * 0.26f, earBase.y + unit * 0.15f,
+                    earBase.x + dir * unit * 0.08f, earBase.y + unit * 0.14f,
+                    earBase.x - dir * unit * 0.04f, earBase.y + unit * 0.06f
                 )
                 close()
             }
-            drawPath(earPath, mossMid)
-            drawPath(earPath, outline, style = Stroke(unit * 0.028f, join = StrokeJoin.Round))
+            drawPath(earPath, Brush.verticalGradient(listOf(bodyHighlight, bodyShade)))
+            drawPath(earPath, outline, style = Stroke(strokeW * 0.88f, join = StrokeJoin.Round))
+
+            // Soft rosy-blush inner ear hollow
+            drawOval(
+                color = earBlush.copy(alpha = 0.72f),
+                topLeft = Offset(
+                    earBase.x + (if (dir > 0) unit * 0.08f else -unit * 0.24f),
+                    earBase.y - unit * 0.06f
+                ),
+                size = Size(unit * 0.16f, unit * 0.11f)
+            )
         }
     }
 
-    // Cute wooden deer antlers starting at Teen (stage 4+)
+    // Natural smoothly-curved wooden antlers properly rooted to the head (Stage 4+ Teen/Grown/Legendary)
     if (s >= 4) {
         listOf(-1f, 1f).forEach { dir ->
-            val antBase = Offset(cx + dir * headRx * 0.42f, headCy - headRy * 0.78f)
-            val antTop = Offset(cx + dir * headRx * 0.62f, headCy - headRy * (1.22f + (s - 4) * 0.10f))
-            drawLine(wood, antBase, antTop, strokeWidth = unit * 0.065f, cap = StrokeCap.Round)
+            val root = Offset(cx + dir * headRx * 0.42f, headCy - headRy * 0.74f)
+            val tip = Offset(cx + dir * headRx * 0.68f, headCy - headRy * (1.26f + (s - 4) * 0.08f))
+            val ctrl = Offset(cx + dir * headRx * 0.46f, headCy - headRy * 1.06f)
+            val mainBranch = Path().apply {
+                moveTo(root.x, root.y + unit * 0.04f)
+                quadraticTo(ctrl.x, ctrl.y, tip.x, tip.y)
+            }
+            // Outline underneath + warm wood fill on top for a clean, seamlessly attached look
+            drawPath(mainBranch, outline, style = Stroke(unit * 0.105f, cap = StrokeCap.Round))
+            drawPath(mainBranch, woodLight, style = Stroke(unit * 0.062f, cap = StrokeCap.Round))
+
             if (s >= 5) {
-                val branchEnd = Offset(antTop.x - dir * unit * 0.13f, antTop.y + unit * 0.10f)
-                drawLine(wood, Offset((antBase.x + antTop.x) * 0.5f, (antBase.y + antTop.y) * 0.5f), branchEnd, strokeWidth = unit * 0.05f, cap = StrokeCap.Round)
-                drawCircle(sakura, radius = unit * 0.055f, center = antTop)
+                val forkOrigin = Offset((root.x + tip.x) * 0.52f, (root.y + tip.y) * 0.50f)
+                val forkEnd = Offset(forkOrigin.x - dir * unit * 0.14f, forkOrigin.y - unit * 0.12f)
+                drawLine(outline, forkOrigin, forkEnd, strokeWidth = unit * 0.085f, cap = StrokeCap.Round)
+                drawLine(woodLight, forkOrigin, forkEnd, strokeWidth = unit * 0.048f, cap = StrokeCap.Round)
+                drawLittleBlossom(tip, unit * 0.046f, sakura)
+            } else {
+                // Tiny spring leaf bud on Teen antler
+                drawCircle(mossLight, radius = unit * 0.045f, center = tip)
+                drawCircle(outline, radius = unit * 0.045f, center = tip, style = Stroke(strokeW * 0.55f))
+            }
+            if (s == 6) {
+                drawStarDot(Offset(tip.x + dir * unit * 0.02f, tip.y - unit * 0.08f), unit * 0.055f, blossomGold.copy(alpha = shimmer))
             }
         }
     }
 
-    // Chubby Deer-Spirit Head
-    drawOval(
+    // 5. Soft, Chubby Rounded Forest-Spirit Head
+    val headPath = Path().apply {
+        moveTo(cx, headCy - headRy)
+        cubicTo(
+            cx + headRx * 0.72f, headCy - headRy,
+            cx + headRx * 1.02f, headCy - headRy * 0.34f,
+            cx + headRx * 1.02f, headCy + headRy * 0.16f
+        )
+        cubicTo(
+            cx + headRx * 1.02f, headCy + headRy * 0.74f,
+            cx + headRx * 0.58f, headCy + headRy * 1.00f,
+            cx, headCy + headRy * 1.00f
+        )
+        cubicTo(
+            cx - headRx * 0.58f, headCy + headRy * 1.00f,
+            cx - headRx * 1.02f, headCy + headRy * 0.74f,
+            cx - headRx * 1.02f, headCy + headRy * 0.16f
+        )
+        cubicTo(
+            cx - headRx * 1.02f, headCy - headRy * 0.34f,
+            cx - headRx * 0.72f, headCy - headRy,
+            cx, headCy - headRy
+        )
+        close()
+    }
+    drawPath(
+        headPath,
         brush = Brush.radialGradient(
-            colors = listOf(bodyCream, bodyShade),
-            center = Offset(cx - headRx * 0.2f, headCy - headRy * 0.2f),
-            radius = headRx * 1.35f
-        ),
-        topLeft = Offset(cx - headRx, headCy - headRy),
-        size = Size(headRx * 2f, headRy * 2f)
+            colors = listOf(bodyHighlight, bodyCream, bodyShade),
+            center = Offset(cx - headRx * 0.24f, headCy - headRy * 0.28f),
+            radius = headRx * 1.45f
+        )
     )
+    // Soft mint-moss brow crest on forehead
     drawOval(
-        color = outline,
-        topLeft = Offset(cx - headRx, headCy - headRy),
-        size = Size(headRx * 2f, headRy * 2f),
-        style = Stroke(unit * 0.036f)
+        color = mossGlow.copy(alpha = 0.45f),
+        topLeft = Offset(cx - headRx * 0.36f, headCy - headRy * 0.86f),
+        size = Size(headRx * 0.72f, headRy * 0.24f)
     )
+    if (s >= 5) {
+        drawLittleBlossom(Offset(cx, headCy - headRy * 0.72f), unit * 0.042f, sakura)
+    }
+    drawPath(headPath, outline, style = Stroke(strokeW, join = StrokeJoin.Round))
 
-    // Drifting forest fireflies around Moss
-    val ffAlpha = (0.55f + 0.45f * shimmer).coerceIn(0f, 1f)
-    drawCircle(pollen.copy(alpha = ffAlpha), radius = unit * 0.045f, center = Offset(cx - shellRx * 0.96f, cy - shellRy * (0.45f + sway * 0.08f)))
-    drawCircle(pollen.copy(alpha = ffAlpha * 0.85f), radius = unit * 0.040f, center = Offset(cx + shellRx * 0.96f, cy - shellRy * (0.30f - sway * 0.08f)))
+    // 6. Calm Drifting Forest Fireflies with Warm Halo
+    val fireflies = listOf(
+        Triple(-0.98f, -0.46f, 0.08f),
+        Triple(1.02f, -0.30f, -0.07f),
+        Triple(-0.78f, -0.96f, 0.06f)
+    ) + if (s >= 4) listOf(Triple(0.86f, -0.86f, -0.05f)) else emptyList()
+
+    fireflies.forEachIndexed { idx, (fx, fy, amp) ->
+        val phase = if (idx % 2 == 0) sway else swayCos
+        val pos = Offset(cx + shellRx * fx + phase * unit * 0.05f, cy + shellRy * (fy + phase * amp))
+        val alpha = (0.58f + 0.42f * shimmer).coerceIn(0f, 1f)
+        drawCircle(
+            brush = Brush.radialGradient(listOf(pollen.copy(alpha = alpha * 0.55f), Color.Transparent), pos, unit * 0.13f),
+            radius = unit * 0.13f,
+            center = pos
+        )
+        drawCircle(pollen.copy(alpha = alpha), radius = unit * 0.042f, center = pos)
+        drawCircle(Color.White.copy(alpha = alpha * 0.9f), radius = unit * 0.018f, center = pos)
+    }
 }
 
 internal fun DrawScope.drawWaveJellyWhale(

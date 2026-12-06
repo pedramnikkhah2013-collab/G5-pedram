@@ -167,10 +167,10 @@ object ShopCatalog {
         CollectibleItem(
             id = "bg_memory_galaxy",
             namePersian = "تالار ستاره‌های درخشان",
-            descriptionPersian = "آسمان شب بنفش و آبی پر از سحابی‌های طلایی و درخشان.",
+            descriptionPersian = "آسمان شب بنفش و آبی پر از سحابی‌های طلایی، کهکشان‌های تابان و شهاب‌سنگ‌های درخشان.",
             category = ItemCategory.BACKGROUND,
             rarity = ItemRarity.LEGENDARY,
-            priceCoins = 160
+            priceCoins = 300
         ),
 
         // --- HATS ---
@@ -241,10 +241,10 @@ object ShopCatalog {
         CollectibleItem(
             id = "hat_astronaut",
             namePersian = "کلاهخود فضانورد",
-            descriptionPersian = "برای کنجکاوی‌های بین‌ستاره‌ای و یادگیری‌های هیجان‌انگیز!",
+            descriptionPersian = "کلاهخود فضایی با شیشه‌ی نورانی و آنتن ستاره‌نشان برای ماجراجویی‌های کیهانی!",
             category = ItemCategory.HAT,
             rarity = ItemRarity.EPIC,
-            priceCoins = 80
+            priceCoins = 110
         ),
         CollectibleItem(
             id = "hat_tiny_golden_crown",
@@ -266,10 +266,10 @@ object ShopCatalog {
         CollectibleItem(
             id = "hat_guardian_crown",
             namePersian = "تاج ستاره‌ای طلایی",
-            descriptionPersian = "تاج طلایی مزین به یاقوت و ستاره‌ی درخشان.",
+            descriptionPersian = "تاج افسانه‌ای مزین به یاقوت، هاله‌ی طلایی و ستاره‌های درخشان.",
             category = ItemCategory.HAT,
             rarity = ItemRarity.LEGENDARY,
-            priceCoins = 140
+            priceCoins = 260
         ),
         CollectibleItem(
             id = "hat_streak_7",
@@ -312,7 +312,7 @@ object ShopCatalog {
             descriptionPersian = "مخصوص لحظه‌هایی که همه‌ی کارت‌ها را آسان می‌زنی!",
             category = ItemCategory.GLASSES,
             rarity = ItemRarity.RARE,
-            priceCoins = 38
+            priceCoins = 45
         ),
         CollectibleItem(
             id = "glasses_scientist_goggles",
@@ -323,28 +323,12 @@ object ShopCatalog {
             priceCoins = 55
         ),
         CollectibleItem(
-            id = "glasses_star_pop",
-            namePersian = "عینک ستاره‌ای درخشان",
-            descriptionPersian = "عینک طلایی به شکل ستاره برای روزهای پرانرژی.",
-            category = ItemCategory.GLASSES,
-            rarity = ItemRarity.EPIC,
-            priceCoins = 72
-        ),
-        CollectibleItem(
-            id = "glasses_sparkle_stars",
-            namePersian = "عینک ستاره‌ای",
-            descriptionPersian = "عینک ستاره‌ای پر زرق‌وبرق و درخشان برای درخشش بی‌نهایت جی.",
-            category = ItemCategory.GLASSES,
-            rarity = ItemRarity.EPIC,
-            priceCoins = 120
-        ),
-        CollectibleItem(
             id = "glasses_cosmic_monocle",
             namePersian = "تک‌چشمی کهکشانی",
-            descriptionPersian = "عدسی کریستالی باستانی برای دیدن خاطره‌های پنهان.",
+            descriptionPersian = "عدسی کریستالی باستانی با قاب طلایی و زنجیر ستاره‌ای برای دیدن خاطره‌های پنهان.",
             category = ItemCategory.GLASSES,
             rarity = ItemRarity.LEGENDARY,
-            priceCoins = 120
+            priceCoins = 250
         ),
 
         // --- CAPES ---
@@ -409,25 +393,17 @@ object ShopCatalog {
         CollectibleItem(
             id = "cape_nebula_royal",
             namePersian = "شنل کهکشانی افسانه‌ای",
-            descriptionPersian = "بافته شده از نور ستاره‌ها و گرد طلا.",
+            descriptionPersian = "بافته شده از نور ستاره‌ها، هاله‌ی کیهانی و گرد طلا.",
             category = ItemCategory.CAPE,
             rarity = ItemRarity.LEGENDARY,
-            priceCoins = 150
+            priceCoins = 280
         ),
 
         // --- ACCESSORIES ---
         CollectibleItem(
-            id = "acc_red_bowtie",
-            namePersian = "پاپیون یاقوتی",
-            descriptionPersian = "یک پاپیون خوش‌رنگ برای شیک‌پوش شدن جی.",
-            category = ItemCategory.ACCESSORY,
-            rarity = ItemRarity.COMMON,
-            priceCoins = 14
-        ),
-        CollectibleItem(
             id = "acc_red_bowtie_simple",
             namePersian = "پاپیون قرمز",
-            descriptionPersian = "پاپیون کوچک قرمز و شاداب برای استایل مرتب و آراسته.",
+            descriptionPersian = "پاپیون پارچه‌ای کوچک و لطیف قرمز با خال‌خال‌های سفیدِ بانمک.",
             category = ItemCategory.ACCESSORY,
             rarity = ItemRarity.COMMON,
             priceCoins = 15
@@ -443,18 +419,10 @@ object ShopCatalog {
         CollectibleItem(
             id = "acc_cozy_scarf",
             namePersian = "شال‌گردن گرم پاییزی",
-            descriptionPersian = "شال‌گردن نرم طلایی-نارنجی برای روزهای خنک.",
+            descriptionPersian = "شال‌گردن گرم و ریشه‌دار پاییزی با سنجاق برگ طلایی.",
             category = ItemCategory.ACCESSORY,
             rarity = ItemRarity.RARE,
-            priceCoins = 34
-        ),
-        CollectibleItem(
-            id = "acc_angel_wings",
-            namePersian = "بال‌های فرشته‌ای",
-            descriptionPersian = "یک جفت بال کوچک پروانه‌ای پردار سفید و آسمانی پشت کمر جی.",
-            category = ItemCategory.ACCESSORY,
-            rarity = ItemRarity.RARE,
-            priceCoins = 80
+            priceCoins = 45
         ),
         CollectibleItem(
             id = "acc_star_necklace",
@@ -465,6 +433,14 @@ object ShopCatalog {
             priceCoins = 60
         ),
         CollectibleItem(
+            id = "acc_red_bowtie",
+            namePersian = "پاپیون یاقوتی",
+            descriptionPersian = "پاپیون مخملی اشرافی به رنگ قرمز یاقوتی با حاشیه‌ی طلایی، نگین یاقوت تراش‌خورده و درخشش ملایم.",
+            category = ItemCategory.ACCESSORY,
+            rarity = ItemRarity.EPIC,
+            priceCoins = 120
+        ),
+        CollectibleItem(
             id = "acc_reviews_100",
             namePersian = "فانوس دانایی",
             descriptionPersian = "فانوس نورانی ویژه پس از مرور ۱۰۰ فلش‌کارت!",
@@ -472,14 +448,6 @@ object ShopCatalog {
             rarity = ItemRarity.EPIC,
             priceCoins = 0,
             achievementRequirement = AchievementId.REVIEWS_100
-        ),
-        CollectibleItem(
-            id = "acc_butterfly_wings",
-            namePersian = "بال‌های پروانه‌ای",
-            descriptionPersian = "بال‌های بزرگ رنگارنگ و خیره‌کننده با نقش‌های ظریف پروانه‌ای.",
-            category = ItemCategory.ACCESSORY,
-            rarity = ItemRarity.EPIC,
-            priceCoins = 160
         ),
         CollectibleItem(
             id = "acc_glowing_halo",
