@@ -13,6 +13,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.domain.AchievementId
 import com.example.domain.CheekyTrackerState
 import com.example.domain.CollectibleItem
 import com.example.domain.CreatureSpecies
@@ -241,8 +242,14 @@ class RewardPreferences(private val context: Context) {
             }
         }
 
+        val rawAchSet: Set<String> = prefs[Keys.UNLOCKED_ACHIEVEMENTS] ?: emptySet<String>()
+        val earnedFromAchievements: Set<String> = rawAchSet
+            .mapNotNull { achId: String -> AchievementId.entries.firstOrNull { it.id == achId } }
+            .flatMap { ach: AchievementId ->
+                listOf(ach.rewardItemId) + ShopCatalog.ITEMS.filter { it.achievementRequirement == ach }.map { it.id }
+            }.toSet()
         val validUnlocked = ((prefs[Keys.UNLOCKED_ITEMS] ?: emptySet()) intersect VALID_CATALOG_ITEM_IDS) +
-            ShopCatalog.STARTER_UNLOCKED_IDS
+            ShopCatalog.STARTER_UNLOCKED_IDS + earnedFromAchievements
         if (prefs[Keys.UNLOCKED_ITEMS] != validUnlocked) {
             prefs[Keys.UNLOCKED_ITEMS] = validUnlocked
         }
@@ -411,7 +418,9 @@ class RewardPreferences(private val context: Context) {
 
             if (result.newlyUnlockedAchievements.isNotEmpty()) {
                 val newAchIds = result.newlyUnlockedAchievements.map { it.id }.toSet()
-                val newRewardItems = result.newlyUnlockedAchievements.map { it.rewardItemId }.toSet()
+                val newRewardItems = result.newlyUnlockedAchievements.flatMap { ach ->
+                    listOf(ach.rewardItemId) + ShopCatalog.ITEMS.filter { it.achievementRequirement == ach }.map { it.id }
+                }.toSet()
                 prefs[Keys.UNLOCKED_ACHIEVEMENTS] = existingAchievements + newAchIds
                 prefs[Keys.UNLOCKED_ITEMS] = existingItems + newRewardItems
             }
